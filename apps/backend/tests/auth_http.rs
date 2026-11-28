@@ -629,21 +629,21 @@ async fn dataset_creation_is_authenticated_and_owner_is_server_controlled(pool: 
 
     // 即使客户端尝试提交 platform / 其他用户的 owner 信息，
     // Handler DTO 也不会读取这些字段，应用层始终使用认证用户 ID。
-    let response = send(
-        &app,
-        json_request(
-            "POST",
-            "/api/datasets",
-            serde_json::json!({
-                "name": "Private dataset A",
-                "source_type": "csv",
-                "owner_type": "platform",
-                "owner_user_id": null
-            }),
-        )
-        .header(header::AUTHORIZATION, format!("Bearer {token_a}")),
-    )
-    .await;
+    let mut create_request = json_request(
+        "POST",
+        "/api/datasets",
+        serde_json::json!({
+            "name": "Private dataset A",
+            "source_type": "csv",
+            "owner_type": "platform",
+            "owner_user_id": null
+        }),
+    );
+    create_request.headers_mut().insert(
+        header::AUTHORIZATION,
+        format!("Bearer {token_a}").parse().unwrap(),
+    );
+    let response = send(&app, create_request).await;
     assert_eq!(response.status(), StatusCode::CREATED);
     let created: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
