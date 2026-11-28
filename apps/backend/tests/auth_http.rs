@@ -561,3 +561,126 @@ async fn dataset_list_is_authenticated_and_scoped_to_owner(pool: PgPool) {
     assert!(names_b.contains(&"User B dataset"));
     assert!(!names_b.contains(&"User A dataset"));
 }
+
+
+#[sqlx::test(migrations = "./migrations")]
+async fn dataset_creation_is_authenticated_and_owner_is_server_controlled(pool: PgPool) {
+    let app = test_app(pool.clone());
+
+    // 未登录用户不能创建数据集。
+    let response = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/datasets",
+            serde_json::json!({ "name": "Unauthenticated dataset" }),
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    async fn register_and_login(
+        app: &axum::Router,
+        username: &str,
+        email: &str,
+    ) -> (uuid::Uuid, String) {
+        let response = send(
+            app,
+            json_request(
+                "POST",
+                "/api/auth/register",
+                serde_json::json!({
+                    "username": username,
+                    "email": email,
+                    "password": "correct-horse-battery"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let registered: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        let user_id = uuid::Uuid::parse_str(registered["id"].as_str().unwrap()).unwrap();
+
+        let response = send(
+            app,
+            json_request(
+                "POST",
+                "/api/auth/login",
+                serde_json::json!({
+                    "identifier": username,
+                    "password": "correct-horse-battery"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let login: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        (user_id, login["token"].as_str().unwrap().to_owned())
+    }
+
+    let (user_a_id, token_a) =
+        register_and_login(&app, "dataset_create_a", "dataset-create-a@example.test").await;
+    let (_user_b_id, token_b) =
+        register_and_login(&app, "dataset_create_b", "dataset-create-b@example.test").await;
+
+    // 即使客户端尝试提交 platform / 其他用户的 owner 信息，
+    // Handler DTO 也不会读取这些字段，应用层始终使用认证用户 ID。
+    let response = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/datasets",
+            serde_json::json!({
+                "name": "Private dataset A",
+                "source_type": "csv",
+                "owner_type": "platform",
+                "owner_user_id": null
+            }),
+        )
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}")),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let created: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+            .unwrap();
+    let dataset_id = uuid::Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    assert_eq!(created["name"], "Private dataset A");
+    assert_eq!(created["rows"], 0);
+
+    let owner: (String, Option<uuid::Uuid>) = sqlx::query_as(
+        "SELECT owner_type, owner_user_id FROM market_datasets WHERE id = $1",
+    )
+    .bind(dataset_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(owner.0, "user");
+    assert_eq!(owner.1, Some(user_a_id));
+
+    // B 登录后只能看到平台数据集和自己的数据集，不能看到 A 新建的数据集。
+    let response = send(
+        &app,
+        Request::builder()
+            .uri("/api/datasets")
+            .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let datasets_b: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+            .unwrap();
+    assert!(
+        !datasets_b
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|dataset| dataset["id"] == created["id"])
+    );
+}
