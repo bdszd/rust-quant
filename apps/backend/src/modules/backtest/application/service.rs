@@ -38,13 +38,14 @@ impl BacktestApplicationService {
     ) -> Result<BacktestTask, BacktestApplicationError> {
         validate_config(&command.config).map_err(BacktestApplicationError::InvalidConfig)?;
 
-        let dataset_exists = self
+        let user_id = command.user_id.map(|user_id| user_id.to_string());
+        let dataset_accessible = self
             .datasets
-            .dataset_exists(&command.config.dataset)
+            .dataset_accessible_to(&command.config.dataset, user_id.as_deref())
             .await
             .map_err(|error| BacktestApplicationError::DatasetCatalog(error.to_string()))?;
-        if !dataset_exists {
-            return Err(BacktestApplicationError::DatasetNotFound(
+        if !dataset_accessible {
+            return Err(BacktestApplicationError::DatasetNotAccessible(
                 command.config.dataset.clone(),
             ));
         }
