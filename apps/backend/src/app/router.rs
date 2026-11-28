@@ -33,6 +33,7 @@ pub fn build_router(state: AppState) -> Router {
             axum::routing::post(handlers::auth::logout_all),
         )
         .route("/api/auth/me", get(handlers::auth::me))
+        .route("/api/datasets", get(handlers::datasets::list_datasets))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
     // 不需要登录的接口。
@@ -40,7 +41,6 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/health", get(handlers::health::health))
         .route("/api/metrics", get(handlers::metrics::get_metrics))
         .route("/metrics", get(handlers::metrics::prometheus_metrics))
-        .route("/api/datasets", get(handlers::datasets::list_datasets))
         // 登录接口不能放进 protected_routes，否则用户还没登录就无法登录。
         .route(
             "/api/auth/login",
