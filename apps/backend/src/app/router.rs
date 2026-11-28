@@ -33,7 +33,10 @@ pub fn build_router(state: AppState) -> Router {
             axum::routing::post(handlers::auth::logout_all),
         )
         .route("/api/auth/me", get(handlers::auth::me))
-        .route("/api/datasets", get(handlers::datasets::list_datasets))
+        .route(
+            "/api/datasets",
+            get(handlers::datasets::list_datasets).post(handlers::datasets::create_dataset),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
     // 不需要登录的接口。
