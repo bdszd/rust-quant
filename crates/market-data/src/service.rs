@@ -31,8 +31,11 @@ impl MarketDataService {
         Self { source, repository }
     }
 
-    pub async fn list_datasets(&self) -> Result<Vec<DatasetInfo>, MarketDataError> {
-        Ok(self.repository.list_datasets().await?)
+    pub async fn list_datasets(
+        &self,
+        user_id: &str,
+    ) -> Result<Vec<DatasetInfo>, MarketDataError> {
+        Ok(self.repository.list_datasets(user_id).await?)
     }
 
     pub async fn dataset_exists(&self, dataset_id: &str) -> Result<bool, MarketDataError> {
