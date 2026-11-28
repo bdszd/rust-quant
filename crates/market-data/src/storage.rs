@@ -26,7 +26,7 @@ pub trait MarketDataRepository: Send + Sync {
 
     async fn dataset_exists(&self, dataset_id: &str) -> Result<bool, StorageError>;
 
-    async fn list_datasets(&self) -> Result<Vec<DatasetInfo>, StorageError>;
+    async fn list_datasets(&self, user_id: &str) -> Result<Vec<DatasetInfo>, StorageError>;
 
     /// Persist source snapshots independently before normalization begins.
     async fn store_raw_daily_bars(
@@ -68,7 +68,7 @@ impl MarketDataRepository for PostgresRepository {
         Ok(exists)
     }
 
-    async fn list_datasets(&self) -> Result<Vec<DatasetInfo>, StorageError> {
+    async fn list_datasets(&self, user_id: &str) -> Result<Vec<DatasetInfo>, StorageError> {
         let rows = sqlx::query(
             r#"
             SELECT d.id::text AS id, d.name,
@@ -76,11 +76,15 @@ impl MarketDataRepository for PostgresRepository {
             FROM market_datasets d
             LEFT JOIN market_daily_bars b ON b.dataset_id = d.id
             WHERE d.status = 'active'
-              AND d.owner_type = 'platform'
+              AND (
+                    d.owner_type = 'platform'
+                    OR (d.owner_type = 'user' AND d.owner_user_id = $1::text::uuid)
+              )
             GROUP BY d.id, d.name, d.created_at
             ORDER BY d.created_at DESC, d.id
             "#,
         )
+        .bind(user_id)
         .fetch_all(&self.pool)
         .await?;
 
