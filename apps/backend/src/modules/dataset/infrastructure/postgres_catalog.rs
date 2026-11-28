@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use market_data::MarketDataRepository;
+use market_data::{CreateDatasetRequest, MarketDataRepository};
 
 use crate::modules::dataset::application::{ports::DatasetCatalog, query::DatasetSummary};
 
@@ -35,5 +35,12 @@ impl DatasetCatalog for PgDatasetCatalog {
                     })
                     .collect()
             })
+    }
+
+    async fn create(&self, request: &CreateDatasetRequest) -> Result<(), String> {
+        self.repository
+            .create_dataset(request)
+            .await
+            .map_err(|error| format!("创建 PostgreSQL 数据集失败：{error}"))
     }
 }
