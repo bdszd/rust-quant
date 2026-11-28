@@ -20,9 +20,9 @@ impl PgDatasetCatalog {
 
 #[async_trait]
 impl DatasetCatalog for PgDatasetCatalog {
-    async fn list(&self) -> Result<Vec<DatasetSummary>, String> {
+    async fn list(&self, user_id: &str) -> Result<Vec<DatasetSummary>, String> {
         self.repository
-            .list_datasets()
+            .list_datasets(user_id)
             .await
             .map_err(|error| format!("查询 PostgreSQL 数据集列表失败：{error}"))
             .map(|datasets| {
