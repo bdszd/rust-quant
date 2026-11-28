@@ -15,7 +15,10 @@ impl DatasetApplicationService {
         Self { catalog }
     }
 
-    pub async fn list_datasets(&self) -> Result<Vec<query::DatasetSummary>, String> {
-        self.catalog.list().await
+    pub async fn list_datasets(
+        &self,
+        user_id: uuid::Uuid,
+    ) -> Result<Vec<query::DatasetSummary>, String> {
+        self.catalog.list(&user_id.to_string()).await
     }
 }
