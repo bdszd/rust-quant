@@ -5,6 +5,7 @@ use std::fmt;
 pub enum BacktestApplicationError {
     InvalidConfig(String),
     DatasetNotFound(String),
+    DatasetNotAccessible(String),
     DatasetCatalog(String),
     Repository(String),
 }
@@ -17,6 +18,9 @@ impl fmt::Display for BacktestApplicationError {
             | Self::Repository(message) => formatter.write_str(message),
             Self::DatasetNotFound(dataset) => {
                 write!(formatter, "找不到清洗后的数据集：{dataset}")
+            }
+            Self::DatasetNotAccessible(dataset) => {
+                write!(formatter, "无权使用该数据集：{dataset}")
             }
         }
     }
