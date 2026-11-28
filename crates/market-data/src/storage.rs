@@ -26,6 +26,12 @@ pub trait MarketDataRepository: Send + Sync {
 
     async fn dataset_exists(&self, dataset_id: &str) -> Result<bool, StorageError>;
 
+    async fn dataset_accessible_to(
+        &self,
+        dataset_id: &str,
+        user_id: Option<&str>,
+    ) -> Result<bool, StorageError>;
+
     async fn list_datasets(&self, user_id: &str) -> Result<Vec<DatasetInfo>, StorageError>;
 
     /// Persist source snapshots independently before normalization begins.
@@ -66,6 +72,33 @@ impl MarketDataRepository for PostgresRepository {
         .fetch_one(&self.pool)
         .await?;
         Ok(exists)
+    }
+
+    async fn dataset_accessible_to(
+        &self,
+        dataset_id: &str,
+        user_id: Option<&str>,
+    ) -> Result<bool, StorageError> {
+        let accessible: bool = sqlx::query_scalar(
+            r#"
+            SELECT EXISTS (
+                SELECT 1
+                FROM market_datasets
+                WHERE id = $1::text::uuid
+                  AND status = 'active'
+                  AND (
+                      owner_type = 'platform'
+                      OR (owner_type = 'user' AND owner_user_id = $2::text::uuid)
+                  )
+            )
+            "#,
+        )
+        .bind(dataset_id)
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(accessible)
     }
 
     async fn list_datasets(&self, user_id: &str) -> Result<Vec<DatasetInfo>, StorageError> {
