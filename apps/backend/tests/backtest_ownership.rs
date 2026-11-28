@@ -77,3 +77,72 @@ async fn users_can_only_list_and_read_their_own_backtests(pool: PgPool) {
     assert_eq!(tasks_b.len(), 1);
     assert_eq!(tasks_b[0].id, task_b);
 }
+
+
+#[sqlx::test(migrations = "./migrations")]
+async fn dataset_access_is_limited_to_platform_or_owner(pool: PgPool) {
+    use market_data::{MarketDataRepository, PostgresRepository};
+
+    let user_a = create_user(&pool, "dataset_access_a").await;
+    let user_b = create_user(&pool, "dataset_access_b").await;
+    let platform_dataset = Uuid::new_v4();
+    let user_a_dataset = Uuid::new_v4();
+    let user_b_dataset = Uuid::new_v4();
+
+    sqlx::query(
+        "INSERT INTO market_datasets (id, name, owner_type, owner_user_id, source_type) VALUES ($1, 'Platform', 'platform', NULL, 'csv')",
+    )
+    .bind(platform_dataset)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for (dataset_id, owner_id, name) in [
+        (user_a_dataset, user_a, "User A"),
+        (user_b_dataset, user_b, "User B"),
+    ] {
+        sqlx::query(
+            "INSERT INTO market_datasets (id, name, owner_type, owner_user_id, source_type) VALUES ($1, $2, 'user', $3, 'csv')",
+        )
+        .bind(dataset_id)
+        .bind(name)
+        .bind(owner_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let repository = PostgresRepository::new(pool);
+
+    // 平台数据集对所有登录用户开放。
+    assert!(repository
+        .dataset_accessible_to(&platform_dataset.to_string(), Some(&user_a.to_string()))
+        .await
+        .unwrap());
+    assert!(repository
+        .dataset_accessible_to(&platform_dataset.to_string(), Some(&user_b.to_string()))
+        .await
+        .unwrap());
+
+    // 私有数据集只允许所有者访问。
+    assert!(repository
+        .dataset_accessible_to(&user_a_dataset.to_string(), Some(&user_a.to_string()))
+        .await
+        .unwrap());
+    assert!(!repository
+        .dataset_accessible_to(&user_a_dataset.to_string(), Some(&user_b.to_string()))
+        .await
+        .unwrap());
+
+    // 未登录身份不能使用任何私有数据集。
+    assert!(!repository
+        .dataset_accessible_to(&user_a_dataset.to_string(), None)
+        .await
+        .unwrap());
+
+    // 不存在的数据集也不能通过授权检查。
+    assert!(!repository
+        .dataset_accessible_to(&Uuid::new_v4().to_string(), Some(&user_a.to_string()))
+        .await
+        .unwrap());
+}
