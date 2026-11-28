@@ -140,9 +140,10 @@ pub async fn create_backtest(
             BacktestApplicationError::InvalidConfig(message) => {
                 api_error(StatusCode::BAD_REQUEST, message)
             }
-            BacktestApplicationError::DatasetNotFound(dataset) => api_error(
+            BacktestApplicationError::DatasetNotFound(dataset)
+            | BacktestApplicationError::DatasetNotAccessible(dataset) => api_error(
                 StatusCode::NOT_FOUND,
-                format!("找不到 PostgreSQL 数据集：{dataset}"),
+                format!("找不到可用的 PostgreSQL 数据集：{dataset}"),
             ),
             BacktestApplicationError::DatasetCatalog(message)
             | BacktestApplicationError::Repository(message) => {
