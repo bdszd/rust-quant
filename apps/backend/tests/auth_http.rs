@@ -414,3 +414,150 @@ async fn cors_only_allows_configured_origins(pool: PgPool) {
             .is_none()
     );
 }
+
+
+#[sqlx::test(migrations = "./migrations")]
+async fn dataset_list_is_authenticated_and_scoped_to_owner(pool: PgPool) {
+    let app = test_app(pool.clone());
+
+    // 未登录用户不能读取数据集目录。
+    let response = send(
+        &app,
+        Request::builder()
+            .uri("/api/datasets")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    async fn register_and_login(
+        app: &axum::Router,
+        username: &str,
+        email: &str,
+    ) -> (String, String) {
+        let response = send(
+            app,
+            json_request(
+                "POST",
+                "/api/auth/register",
+                serde_json::json!({
+                    "username": username,
+                    "email": email,
+                    "password": "correct-horse-battery"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+
+        let registered: serde_json::Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), usize::MAX).await.unwrap(),
+        )
+        .unwrap();
+        let user_id = registered["id"].as_str().unwrap().to_owned();
+
+        let response = send(
+            app,
+            json_request(
+                "POST",
+                "/api/auth/login",
+                serde_json::json!({
+                    "identifier": username,
+                    "password": "correct-horse-battery"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let login: serde_json::Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), usize::MAX).await.unwrap(),
+        )
+        .unwrap();
+        (user_id, login["token"].as_str().unwrap().to_owned())
+    }
+
+    let (user_a_id, token_a) =
+        register_and_login(&app, "dataset_owner_a", "dataset-owner-a@example.test").await;
+    let (user_b_id, token_b) =
+        register_and_login(&app, "dataset_owner_b", "dataset-owner-b@example.test").await;
+
+    let platform_dataset = uuid::Uuid::new_v4();
+    let user_a_dataset = uuid::Uuid::new_v4();
+    let user_b_dataset = uuid::Uuid::new_v4();
+
+    sqlx::query(
+        "INSERT INTO market_datasets (id, name, owner_type, owner_user_id, source_type) VALUES ($1, $2, 'platform', NULL, 'csv')",
+    )
+    .bind(platform_dataset)
+    .bind("Platform dataset")
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for (dataset_id, name, owner_id) in [
+        (user_a_dataset, "User A dataset", user_a_id.as_str()),
+        (user_b_dataset, "User B dataset", user_b_id.as_str()),
+    ] {
+        sqlx::query(
+            "INSERT INTO market_datasets (id, name, owner_type, owner_user_id, source_type) VALUES ($1, $2, 'user', $3, 'csv')",
+        )
+        .bind(dataset_id)
+        .bind(name)
+        .bind(uuid::Uuid::parse_str(owner_id).unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // 用户 A：平台数据集 + A 自己的数据集，不包含 B 的数据集。
+    let response = send(
+        &app,
+        Request::builder()
+            .uri("/api/datasets")
+            .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let datasets_a: serde_json::Value = serde_json::from_slice(
+        &to_bytes(response.into_body(), usize::MAX).await.unwrap(),
+    )
+    .unwrap();
+    let names_a: Vec<&str> = datasets_a
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|dataset| dataset["name"].as_str().unwrap())
+        .collect();
+    assert!(names_a.contains(&"Platform dataset"));
+    assert!(names_a.contains(&"User A dataset"));
+    assert!(!names_a.contains(&"User B dataset"));
+
+    // 用户 B：平台数据集 + B 自己的数据集，不包含 A 的数据集。
+    let response = send(
+        &app,
+        Request::builder()
+            .uri("/api/datasets")
+            .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let datasets_b: serde_json::Value = serde_json::from_slice(
+        &to_bytes(response.into_body(), usize::MAX).await.unwrap(),
+    )
+    .unwrap();
+    let names_b: Vec<&str> = datasets_b
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|dataset| dataset["name"].as_str().unwrap())
+        .collect();
+    assert!(names_b.contains(&"Platform dataset"));
+    assert!(names_b.contains(&"User B dataset"));
+    assert!(!names_b.contains(&"User A dataset"));
+}
