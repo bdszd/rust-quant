@@ -624,7 +624,7 @@ async fn dataset_creation_is_authenticated_and_owner_is_server_controlled(pool: 
 
     let (user_a_id, token_a) =
         register_and_login(&app, "dataset_create_a", "dataset-create-a@example.test").await;
-    let (_user_b_id, token_b) =
+    let (user_b_id, token_b) =
         register_and_login(&app, "dataset_create_b", "dataset-create-b@example.test").await;
 
     // 即使客户端尝试提交 platform / 其他用户的 owner 信息，
@@ -636,7 +636,7 @@ async fn dataset_creation_is_authenticated_and_owner_is_server_controlled(pool: 
             "name": "Private dataset A",
             "source_type": "csv",
             "owner_type": "platform",
-            "owner_user_id": null
+            "owner_user_id": user_b_id
         }),
     );
     create_request.headers_mut().insert(
