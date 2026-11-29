@@ -1112,8 +1112,10 @@ async fn resource_creation_is_rate_limited_per_user(pool: PgPool) {
     for attempt in 1..=5 {
         let response = send(
             &app,
-            json_request("POST", "/api/backtests", serde_json::json!({}))
-                .builder()
+            Request::builder()
+                .method("POST")
+                .uri("/api/backtests")
+                .header(header::CONTENT_TYPE, "application/json")
                 .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
                 .body(Body::from("{}"))
                 .unwrap(),
