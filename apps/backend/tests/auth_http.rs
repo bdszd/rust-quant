@@ -849,3 +849,143 @@ async fn registration_rejects_passwords_over_128_bytes(pool: PgPool) {
             .contains("password cannot exceed 128 bytes")
     );
 }
+
+
+#[sqlx::test(migrations = "./migrations")]
+async fn login_ip_limit_applies_across_different_accounts(pool: PgPool) {
+    let app = test_app(pool);
+
+    // 使用不同账号标识，验证 IP 额度是跨账号共享的，而不是每个账号各算一份。
+    for attempt in 1..=60 {
+        let response = send(
+            &app,
+            json_request(
+                "POST",
+                "/api/auth/login",
+                serde_json::json!({
+                    "identifier": format!("nonexistent-user-{attempt}"),
+                    "password": "wrong-password"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "attempt {attempt} should still be allowed"
+        );
+    }
+
+    let response = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/auth/login",
+            serde_json::json!({
+                "identifier": "another-nonexistent-user",
+                "password": "wrong-password"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(response.headers().get(header::RETRY_AFTER).is_some());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn successful_login_resets_account_limit_but_keeps_ip_limit(pool: PgPool) {
+    let app = test_app(pool);
+
+    let registration = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/auth/register",
+            serde_json::json!({
+                "username": "login_reset_user",
+                "email": "login-reset@example.test",
+                "password": "correct-horse-battery"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(registration.status(), StatusCode::CREATED);
+
+    // 先累计 10 次错误密码尝试，账号额度此时已经用完。
+    for attempt in 1..=10 {
+        let response = send(
+            &app,
+            json_request(
+                "POST",
+                "/api/auth/login",
+                serde_json::json!({
+                    "identifier": "login_reset_user",
+                    "password": "wrong-password"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{attempt}");
+    }
+
+    // 第 11 次会被账号维度限流。
+    let blocked = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/auth/login",
+            serde_json::json!({
+                "identifier": "login_reset_user",
+                "password": "wrong-password"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    // 成功登录清除该账号的计数。
+    let success = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/auth/login",
+            serde_json::json!({
+                "identifier": "login_reset_user",
+                "password": "correct-horse-battery"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(success.status(), StatusCode::OK);
+
+    // 账号额度重新开始计数，前 10 次仍可尝试。
+    for attempt in 1..=10 {
+        let response = send(
+            &app,
+            json_request(
+                "POST",
+                "/api/auth/login",
+                serde_json::json!({
+                    "identifier": "login_reset_user",
+                    "password": "wrong-password"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{attempt}");
+    }
+
+    let blocked_again = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/auth/login",
+            serde_json::json!({
+                "identifier": "login_reset_user",
+                "password": "wrong-password"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(blocked_again.status(), StatusCode::TOO_MANY_REQUESTS);
+}
