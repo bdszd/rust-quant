@@ -1063,3 +1063,133 @@ async fn resource_reads_are_rate_limited_per_user(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
     assert!(response.headers().get(header::RETRY_AFTER).is_some());
 }
+
+
+#[sqlx::test(migrations = "./migrations")]
+async fn resource_creation_is_rate_limited_per_user(pool: PgPool) {
+    let app = test_app(pool);
+
+    async fn register_and_login(app: &axum::Router, username: &str) -> String {
+        let response = send(
+            app,
+            json_request(
+                "POST",
+                "/api/auth/register",
+                serde_json::json!({
+                    "username": username,
+                    "email": format!("{username}@example.test"),
+                    "password": "correct-horse-battery"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+
+        let response = send(
+            app,
+            json_request(
+                "POST",
+                "/api/auth/login",
+                serde_json::json!({
+                    "identifier": username,
+                    "password": "correct-horse-battery"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let login: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        login["token"].as_str().unwrap().to_owned()
+    }
+
+    let token_a = register_and_login(&app, "create_limit_user_a").await;
+    let token_b = register_and_login(&app, "create_limit_user_b").await;
+
+    // A 的前 5 次回测创建请求可进入 Handler；无效 DTO 返回 422，
+    // 但仍然计入创建额度，避免通过无效请求探测绕过限流。
+    for attempt in 1..=5 {
+        let response = send(
+            &app,
+            json_request("POST", "/api/backtests", serde_json::json!({}))
+                .builder()
+                .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "backtest {attempt}");
+    }
+
+    let blocked_backtest = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/backtests")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+            .body(Body::from("{}"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(blocked_backtest.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(blocked_backtest.headers().get(header::RETRY_AFTER).is_some());
+
+    // A 达到回测创建上限不影响 B；B 的请求仍可进入 Handler。
+    let allowed_backtest_b = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/backtests")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+            .body(Body::from("{}"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(allowed_backtest_b.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    // 数据集创建使用独立额度，同样为每用户每分钟 5 次。
+    for attempt in 1..=5 {
+        let response = send(
+            &app,
+            Request::builder()
+                .method("POST")
+                .uri("/api/datasets")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "dataset {attempt}");
+    }
+
+    let blocked_dataset = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/datasets")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+            .body(Body::from("{}"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(blocked_dataset.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(blocked_dataset.headers().get(header::RETRY_AFTER).is_some());
+
+    let allowed_dataset_b = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/datasets")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+            .body(Body::from("{}"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(allowed_dataset_b.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
