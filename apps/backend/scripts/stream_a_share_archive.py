@@ -106,7 +106,7 @@ def main() -> int:
                             }
                             sys.stdout.write(
                                 json.dumps(output, ensure_ascii=False, separators=(",", ":"))
-                                + "\\n"
+                                + "\n"
                             )
                             row_count += 1
                     sys.stdout.flush()
