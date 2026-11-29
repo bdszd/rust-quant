@@ -12,7 +12,7 @@ use rust_decimal::{Decimal, prelude::ToPrimitive};
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::{PgPool, Row, postgres::PgPoolOptions};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::Command,
@@ -41,7 +41,7 @@ FROM STDIN WITH (FORMAT CSV, NULL '\N')
 #[derive(Debug, Deserialize)]
 struct StreamItem {
     source_file: String,
-    record: RawRecord,
+    record: Option<RawRecord>,
 }
 
 #[derive(Debug, Deserialize, serde::Serialize)]
@@ -308,7 +308,7 @@ async fn stream_and_import(
         let item: StreamItem = serde_json::from_str(&line)?;
         stats.source_files.insert(item.source_file.clone());
 
-        let (raw_row, bar, rejected) = normalize_item(item)?;
+        let Some(record) = item.record else {\n            continue;\n        };\n        let (raw_row, bar, rejected) = normalize_item(item.source_file, record)?;
         raw_chunk.push(raw_row);
         if let Some(bar) = bar {
             update_bars_hash(&mut bars_hasher, &bar);
@@ -372,7 +372,7 @@ fn normalize_item(
         issues.push("invalid_trade_date".to_string());
     }
 
-    let normalized_symbol = normalize_symbol(&source_symbol, &item.source_file);
+    let normalized_symbol = normalize_symbol(&source_symbol, &source_file);
     if normalized_symbol.is_none() {
         issues.push("invalid_symbol".to_string());
     }
@@ -430,7 +430,7 @@ fn normalize_item(
             source_symbol,
             source_date,
             payload,
-            source_file: item.source_file,
+            source_file,
             quality_issues: issues,
         },
         bar,
