@@ -159,7 +159,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
                 mark_failed(&pool, &batch_key).await?;
                 return Err("归档中没有可导入的 Raw 行情或标准行情为空".into());
             }
-            if let Err(error) = complete_import(&pool, dataset_id, &batch_key, &raw_sha256, &stats).await {\n                if let Err(mark_error) = mark_failed(&pool, &batch_key).await {\n                    eprintln!("同时更新批次失败状态时出错：{mark_error}");\n                }\n                return Err(error);\n            }
+            if let Err(error) = complete_import(&pool, dataset_id, &batch_key, &raw_sha256, &stats).await {
+                if let Err(mark_error) = mark_failed(&pool, &batch_key).await {
+                    eprintln!("同时更新批次失败状态时出错：{mark_error}");
+                }
+                return Err(error);
+            }
             println!("导入成功：");
             println!("  Raw 行数：{}", stats.raw_rows);
             println!("  标准行情行数：{}", stats.standard_rows);
@@ -308,7 +313,11 @@ async fn stream_and_import(
         let item: StreamItem = serde_json::from_str(&line)?;
         stats.source_files.insert(item.source_file.clone());
 
-        let Some(record) = item.record else {\n            continue;\n        };\n        let (raw_row, bar, rejected) = normalize_item(item.source_file, record)?;
+        let source_file = item.source_file;
+        let Some(record) = item.record else {
+            continue;
+        };
+        let (raw_row, bar, rejected) = normalize_item(source_file, record)?;
         raw_chunk.push(raw_row);
         if let Some(bar) = bar {
             update_bars_hash(&mut bars_hasher, &bar);
