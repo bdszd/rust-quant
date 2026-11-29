@@ -142,11 +142,11 @@ export default function App() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "登录失败");
       const issuedToken = String(body.token);
-      sessionStorage.setItem("rq_session_token", issuedToken);
-      setToken(issuedToken);
       const meResponse = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${issuedToken}` } });
       if (!meResponse.ok) throw new Error("登录成功，但读取账户信息失败");
       const currentUser: CurrentUser = await meResponse.json();
+      sessionStorage.setItem("rq_session_token", issuedToken);
+      setToken(issuedToken);
       setUser(currentUser);
       setAuthPassword("");
       setError("");
