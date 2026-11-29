@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowUpRight, BarChart3, CheckCircle2,
   Clock3, Database, GitCompareArrows, LayoutDashboard, Play, RefreshCw,
-  TrendingUp, Wallet, XCircle
+  TrendingUp, Wallet, XCircle, LogOut, LockKeyhole, UserRound, ShieldCheck
 } from "lucide-react";
 
 type Dataset = { id: string; name: string; rows: number };
@@ -32,6 +32,7 @@ type BacktestTask = {
   execution_duration_ms: number | null;
 };
 type Page = "overview" | "new" | "datasets" | "history" | "compare";
+type CurrentUser = { id: string; username: string; email: string; status: string; role: "admin" | "customer" };
 
 const money = (value: number) => new Intl.NumberFormat("zh-CN", {
   style: "currency", currency: "CNY", maximumFractionDigits: 2
@@ -41,6 +42,16 @@ const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, m
 
 export default function App() {
   const [page, setPage] = useState<Page>("overview");
+  const [token, setToken] = useState(() => sessionStorage.getItem("rq_session_token") ?? "");
+  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authIdentifier, setAuthIdentifier] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authUsername, setAuthUsername] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+  const [authError, setAuthError] = useState("");
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [history, setHistory] = useState<BacktestTask[]>([]);
   const [dataset, setDataset] = useState("");
@@ -64,15 +75,17 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function refreshAll() {
+  async function refreshAll(authToken = token) {
     try {
       const health = await fetch("/api/health");
       if (!health.ok) throw new Error("后端服务不可用");
       setApiOnline(true);
+      if (!authToken) return;
+      const headers = { Authorization: `Bearer ${authToken}` };
       const [datasetResponse, historyResponse] = await Promise.all([
-        fetch("/api/datasets"), fetch("/api/backtests")
+        fetch("/api/datasets", { headers }), fetch("/api/backtests", { headers })
       ]);
-      if (!datasetResponse.ok || !historyResponse.ok) throw new Error("读取工作台数据失败");
+      if (!datasetResponse.ok || !historyResponse.ok) throw new Error("读取工作台数据失败，请重新登录后重试");
       const items: Dataset[] = await datasetResponse.json();
       const tasks: BacktestTask[] = await historyResponse.json();
       setDatasets(items);
@@ -84,7 +97,75 @@ export default function App() {
     }
   }
 
-  useEffect(() => { void refreshAll(); }, []);
+  useEffect(() => {
+    const stored = sessionStorage.getItem("rq_session_token");
+    if (!stored) { setAuthReady(true); return; }
+    void (async () => {
+      try {
+        const response = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${stored}` } });
+        if (!response.ok) throw new Error("会话已失效");
+        const currentUser: CurrentUser = await response.json();
+        setToken(stored);
+        setUser(currentUser);
+        await refreshAll(stored);
+      } catch {
+        sessionStorage.removeItem("rq_session_token");
+        setToken("");
+        setUser(null);
+      } finally {
+        setAuthReady(true);
+      }
+    })();
+  }, []);
+
+  async function authenticate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthError(""); setAuthNotice("");
+    try {
+      if (authMode === "register") {
+        const response = await fetch("/api/auth/register", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: authUsername, email: authEmail, password: authPassword })
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? "注册失败");
+        setAuthMode("login");
+        setAuthIdentifier(authUsername);
+        setAuthPassword("");
+        setAuthNotice("注册成功，请使用刚创建的账户登录。");
+        return;
+      }
+      const response = await fetch("/api/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: authIdentifier, password: authPassword })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "登录失败");
+      const issuedToken = String(body.token);
+      sessionStorage.setItem("rq_session_token", issuedToken);
+      setToken(issuedToken);
+      const meResponse = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${issuedToken}` } });
+      if (!meResponse.ok) throw new Error("登录成功，但读取账户信息失败");
+      const currentUser: CurrentUser = await meResponse.json();
+      setUser(currentUser);
+      setAuthPassword("");
+      setError("");
+      await refreshAll(issuedToken);
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : "认证请求失败");
+    }
+  }
+
+  async function logout() {
+    if (token) {
+      try {
+        await fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      } catch { /* 本地仍然清除凭据，服务端会话由过期时间兜底。 */ }
+    }
+    sessionStorage.removeItem("rq_session_token");
+    setToken(""); setUser(null); setDatasets([]); setHistory([]);
+    setResult(null); setTask(null); setPage("overview");
+  }
 
   async function openTask(item: BacktestTask) {
     setTask(item);
@@ -118,7 +199,7 @@ export default function App() {
     setLoading(true); setError(""); setResult(null); setTask(null);
     try {
       const response = await fetch("/api/backtests", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           dataset_id: dataset, symbols: [symbol], start_date: startDate, end_date: endDate,
           initial_cash: initialCash, commission_rate: commissionRate,
@@ -137,7 +218,7 @@ export default function App() {
       // POST 返回的是任务受理信息，不是回测结果。轮询持久化任务直到完成。
       for (let attempt = 0; attempt < 180; attempt++) {
         await wait(1000);
-        const statusResponse = await fetch(`/api/backtests/${encodeURIComponent(taskId)}`);
+        const statusResponse = await fetch(`/api/backtests/${encodeURIComponent(taskId)}`, { headers: { Authorization: `Bearer ${token}` } });
         if (!statusResponse.ok) throw new Error("读取回测任务状态失败");
         const latest: BacktestTask = await statusResponse.json();
         setTask(latest);
@@ -174,18 +255,24 @@ export default function App() {
   ];
 
   const titles: Record<Page, string> = {
-    overview: "研究概览", new: "创建回测", datasets: "数据集管理",
-    history: "回测历史", compare: "策略对比"
+    overview: "平台首页", new: "创建回测", datasets: "数据中心",
+    history: "回测记录", compare: "策略对比"
   };
+
+  if (!authReady) return <div className="auth-loading">RUST QUANT <span>正在恢复登录状态…</span></div>;
+  if (!user) return <AuthScreen mode={authMode} setMode={mode => { setAuthMode(mode); setAuthError(""); setAuthNotice(""); }}
+    identifier={authIdentifier} setIdentifier={setAuthIdentifier} password={authPassword} setPassword={setAuthPassword}
+    username={authUsername} setUsername={setAuthUsername} email={authEmail} setEmail={setAuthEmail}
+    notice={authNotice} error={authError} onSubmit={authenticate} />;
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Activity size={22}/></div><div><b>RUST QUANT</b><small>RESEARCH WORKSPACE</small></div></div>
-        <div className="nav-caption">WORKSPACE</div>
-        <NavItem active={page === "overview"} icon={<LayoutDashboard size={17}/>} onClick={() => setPage("overview")}>研究概览</NavItem>
+        <div className="nav-caption">平台工作台</div>
+        <NavItem active={page === "overview"} icon={<LayoutDashboard size={17}/>} onClick={() => setPage("overview")}>平台首页</NavItem>
         <NavItem active={page === "new"} icon={<Play size={17}/>} onClick={() => setPage("new")}>创建回测</NavItem>
-        <NavItem active={page === "datasets"} icon={<Database size={17}/>} onClick={() => setPage("datasets")}>数据集管理</NavItem>
+        <NavItem active={page === "datasets"} icon={<Database size={17}/>} onClick={() => setPage("datasets")}>数据中心</NavItem>
         <NavItem active={page === "history"} icon={<Clock3 size={17}/>} onClick={() => setPage("history")}>回测历史</NavItem>
         <NavItem active={page === "compare"} icon={<GitCompareArrows size={17}/>} onClick={() => setPage("compare")}>策略对比</NavItem>
         <div className="sidebar-bottom"><span className={`status-dot ${apiOnline ? "online" : ""}`}/><div><b>{apiOnline ? "后端已连接" : "后端未连接"}</b><small>Axum · localhost:8000</small></div></div>
@@ -194,7 +281,11 @@ export default function App() {
       <main className="main-area">
         <header className="topbar">
           <div><div className="eyebrow">QUANTITATIVE PLATFORM / V1</div><h1>{titles[page]}</h1><p>单股票日线研究与回测环境</p></div>
-          <button className="button button-ghost" onClick={() => void refreshAll()}><RefreshCw size={15}/>刷新</button>
+          <div className="header-actions">
+            <span className="user-chip"><span className="user-avatar"><UserRound size={15}/></span><span><b>{user.username}</b><small>{user.role === "admin" ? "管理员" : "普通用户"}</small></span></span>
+            <button className="button button-ghost" onClick={() => void refreshAll()}><RefreshCw size={15}/>刷新</button>
+            <button className="button button-ghost" onClick={() => void logout()}><LogOut size={15}/>退出</button>
+          </div>
         </header>
         {error && <div className="alert"><XCircle size={17}/>{error}</div>}
 
@@ -275,16 +366,44 @@ export default function App() {
 
         {page === "overview" && <>
           {!result ? <section className="overview-grid">
-            <div className="panel welcome-panel"><span className="kicker">YOUR RESEARCH SPACE</span><h2>把策略想法变成可验证的回测</h2><p>从 PostgreSQL 中的 A 股日线数据开始，配置策略并运行 Rust 回测引擎。所有结果都会保存，方便后续比较。</p><button className="button button-primary" onClick={() => setPage("new")}><Play size={16}/>创建第一次回测</button></div>
+            <div className="panel welcome-panel"><span className="kicker">RUST QUANT · INVESTMENT RESEARCH</span><h2>让每一个策略想法，都有数据和结果支撑。</h2><p>统一管理 A 股日线数据集，配置交易规则并提交异步回测。任务和结果与当前账户绑定，随时回看与比较。</p><button className="button button-primary" onClick={() => setPage("new")}><Play size={16}/>进入回测工作台</button></div>
             <div className="panel quick-stats"><div><span>数据集</span><b>{datasets.length}</b></div><div><span>已完成回测</span><b>{completed.length}</b></div><div><span>任务总数</span><b>{history.length}</b></div></div>
             <div className="panel recent-panel"><PanelTitle eyebrow="RECENT ACTIVITY" title="最近回测"/>{history.slice(0,5).length ? history.slice(0,5).map(item => <button className="recent-row" key={item.id} onClick={() => void openTask(item)}><span><b>{strategyName(item.strategy)}</b><small>{item.dataset} · {item.id.slice(-8)}</small></span><span className={`state-badge ${item.status}`}>{item.status}</span></button>) : <Empty title="暂无任务" text="创建回测后，最近任务会显示在这里。"/>}</div>
           </section> : <ResultView result={result} task={task} onBack={() => setPage("history")}/>}
         </>}
 
-        <footer>RUST QUANT · BACKTEST FRAMEWORK V1</footer>
+        <footer>RUST QUANT · QUANTITATIVE RESEARCH PLATFORM</footer>
       </main>
     </div>
   );
+}
+
+function AuthScreen({mode,setMode,identifier,setIdentifier,password,setPassword,username,setUsername,email,setEmail,notice,error,onSubmit}:{
+  mode:"login"|"register"; setMode:(mode:"login"|"register")=>void;
+  identifier:string;setIdentifier:(value:string)=>void;password:string;setPassword:(value:string)=>void;
+  username:string;setUsername:(value:string)=>void;email:string;setEmail:(value:string)=>void;
+  notice:string;error:string;onSubmit:(event:React.FormEvent<HTMLFormElement>)=>void;
+}) {
+  return <main className="auth-page">
+    <section className="auth-card">
+      <div className="auth-brand"><div className="brand-mark"><Activity size={23}/></div><div><b>RUST QUANT</b><small>QUANTITATIVE RESEARCH PLATFORM</small></div></div>
+      <span className="kicker">{mode === "login" ? "WELCOME BACK" : "CREATE YOUR ACCOUNT"}</span>
+      <h1>{mode === "login" ? "登录研究平台" : "创建平台账户"}</h1>
+      <p className="auth-description">管理行情数据集、运行策略回测，并持续跟踪研究结果。</p>
+      {notice && <div className="auth-notice">{notice}</div>}
+      {error && <div className="alert"><XCircle size={16}/>{error}</div>}
+      <form onSubmit={onSubmit}>
+        {mode === "register" ? <>
+          <Field label="用户名"><input value={username} onChange={event=>setUsername(event.target.value)} autoComplete="username" required maxLength={50}/></Field>
+          <Field label="邮箱"><input type="email" value={email} onChange={event=>setEmail(event.target.value)} autoComplete="email" required maxLength={255}/></Field>
+        </> : <Field label="用户名或邮箱"><input value={identifier} onChange={event=>setIdentifier(event.target.value)} autoComplete="username" required/></Field>}
+        <Field label="密码"><input type="password" value={password} onChange={event=>setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "register" ? 8 : undefined} maxLength={128}/></Field>
+        <button className="button button-primary auth-submit" type="submit"><LockKeyhole size={16}/>{mode === "login" ? "登录" : "注册账户"}</button>
+      </form>
+      <div className="auth-switch">{mode === "login" ? "还没有账户？" : "已经有账户？"}<button onClick={()=>setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "立即注册" : "返回登录"}</button></div>
+    </section>
+    <aside className="auth-aside"><div className="auth-orbit"><Activity size={56}/></div><span className="kicker">RESEARCH WITH DISCIPLINE</span><h2>从市场数据，到策略验证。</h2><p>面向 A 股日线研究的量化工作空间。数据、回测任务与研究结果在账户下统一管理。</p><div className="auth-points"><span><Database size={15}/>统一行情数据集</span><span><BarChart3 size={15}/>异步回测与绩效报告</span><span><ShieldCheck size={15}/>账户数据隔离</span></div></aside>
+  </main>;
 }
 
 function strategyName(name: string) { return name === "sma_cross" ? "SMA 双均线" : name === "buy_and_hold" ? "买入持有" : name; }
