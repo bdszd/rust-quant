@@ -150,6 +150,14 @@ impl RegistrationService {
             ));
         }
 
+        // Argon2 是有意设计为消耗 CPU/内存的密码哈希算法，限制输入长度，
+        // 避免超长密码在公开注册接口上造成不必要的资源消耗。
+        if password.len() > 128 {
+            return Err(RegistrationError::InvalidInput(
+                "password cannot exceed 128 bytes",
+            ));
+        }
+
         Ok(())
     }
 
