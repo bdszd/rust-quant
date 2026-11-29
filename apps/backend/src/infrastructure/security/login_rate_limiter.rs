@@ -145,7 +145,11 @@ impl LoginRateLimiter {
         Ok(None)
     }
 
-    /// 登录成功后清除该账号和来源 IP 的失败/尝试计数。
+    /// 登录成功后只清除该账号的尝试计数。
+    ///
+    /// IP 计数故意不清除：它限制的是同一来源在整个时间窗口内的总登录尝试数，
+    /// 如果每次成功登录都重置 IP 计数，攻击者就能通过登录自己的账号反复刷新额度，
+    /// 再继续尝试其他账号的密码。IP 计数会在 15 分钟窗口结束后自然重置。
     pub async fn reset(&self, identifier: &str) -> Result<(), sqlx::Error> {
         let identifier_key = digest_key("identifier", &identifier.trim().to_lowercase());
         sqlx::query("DELETE FROM login_rate_limits WHERE bucket_key = $1")
