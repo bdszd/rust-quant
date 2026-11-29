@@ -258,3 +258,36 @@ td { font-size: 13px; padding: 14px 12px; }
   .chart-labels, .chart-dates { font-size: 12px; }
   footer { font-size: 10px; }
 }
+
+
+/* Business portal and account entry */
+.header-actions{display:flex;align-items:center;gap:10px}
+.user-chip{display:flex;align-items:center;gap:9px;padding:5px 12px 5px 6px;border:1px solid #2b3a4c;border-radius:9px;background:#111a26}
+.user-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:#263629;color:#c4f18a}
+.user-chip b,.user-chip small{display:block}
+.user-chip b{font-size:12px;color:#e5edf5}
+.user-chip small{margin-top:3px;color:#8292a7;font-size:10px}
+.auth-loading{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#0a1018;color:#c5f18d;font-weight:700;letter-spacing:2px}
+.auth-loading span{color:#8c9bb0;font-size:12px;font-weight:400;letter-spacing:0}
+.auth-page{min-height:100vh;display:grid;grid-template-columns:minmax(340px,520px) minmax(340px,1fr);align-items:stretch;background:#0a1018}
+.auth-card{width:min(100% - 48px,420px);margin:auto;padding:38px 0}
+.auth-brand{display:flex;align-items:center;gap:12px;margin-bottom:54px}
+.auth-brand b{display:block;font-size:15px;letter-spacing:1.5px}
+.auth-brand small{display:block;margin-top:5px;color:#8292a7;font:10px "DM Mono",monospace;letter-spacing:1px}
+.auth-card h1{margin:12px 0 9px;font-size:30px}
+.auth-description{margin:0 0 25px;color:#91a0b4;font-size:13px;line-height:1.8}
+.auth-card .field{margin-top:17px}
+.auth-submit{width:100%;height:46px;margin-top:25px}
+.auth-switch{margin-top:20px;text-align:center;color:#8e9db1;font-size:12px}
+.auth-switch button{margin-left:6px;padding:0;border:0;background:transparent;color:#c4f18a;font-size:12px}
+.auth-notice{margin:14px 0;padding:11px 13px;border:1px solid #3c5731;border-radius:8px;background:#19291b;color:#c6ee9d;font-size:12px;line-height:1.7}
+.auth-aside{position:relative;display:flex;flex-direction:column;justify-content:center;overflow:hidden;padding:clamp(36px,7vw,100px);border-left:1px solid #233143;background:radial-gradient(circle at 70% 30%,#203629 0,#142231 35%,#101a27 72%)}
+.auth-aside:after{position:absolute;right:-130px;bottom:-220px;width:520px;height:520px;border:1px solid #425b4540;border-radius:50%;content:""}
+.auth-orbit{display:grid;place-items:center;width:112px;height:112px;margin-bottom:45px;border:1px solid #526d42;border-radius:30px;background:#233629;color:#c4f18a;box-shadow:0 0 90px #a8df6b18}
+.auth-aside h2{max-width:550px;margin:15px 0;font-size:clamp(28px,4vw,46px);letter-spacing:-1.2px;line-height:1.25}
+.auth-aside>p{max-width:490px;color:#9aaabd;font-size:14px;line-height:2}
+.auth-points{display:flex;flex-wrap:wrap;gap:18px;margin-top:32px;color:#c1cfde;font-size:12px}
+.auth-points span{display:flex;align-items:center;gap:8px}
+.auth-points svg{color:#c4f18a}
+@media(max-width:850px){.auth-page{grid-template-columns:1fr}.auth-aside{display:none}.auth-card{width:min(100% - 40px,420px);padding:32px 0}.auth-brand{margin-bottom:40px}}
+@media(max-width:620px){.header-actions{gap:6px}.user-chip{padding:4px}.user-chip>span:last-child{display:none}.header-actions .button{padding:8px;font-size:10px}.topbar{flex-wrap:wrap}.auth-card h1{font-size:26px}}
