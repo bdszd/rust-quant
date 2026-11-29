@@ -684,3 +684,94 @@ async fn dataset_creation_is_authenticated_and_owner_is_server_controlled(pool: 
             .any(|dataset| dataset["id"] == created["id"])
     );
 }
+
+
+#[sqlx::test(migrations = "./migrations")]
+async fn metrics_endpoints_require_admin_role(pool: PgPool) {
+    let app = test_app(pool.clone());
+
+    // 未登录请求不能读取 JSON 或 Prometheus 监控数据。
+    for uri in ["/api/metrics", "/metrics"] {
+        let response = send(
+            &app,
+            Request::builder()
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{uri}");
+    }
+
+    // 注册普通用户并登录。
+    let response = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/auth/register",
+            serde_json::json!({
+                "username": "metrics_access_user",
+                "email": "metrics-access@example.test",
+                "password": "correct-horse-battery"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let registered: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+            .unwrap();
+    let user_id = uuid::Uuid::parse_str(registered["id"].as_str().unwrap()).unwrap();
+
+    let response = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/auth/login",
+            serde_json::json!({
+                "identifier": "metrics_access_user",
+                "password": "correct-horse-battery"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let login: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+            .unwrap();
+    let token = login["token"].as_str().unwrap();
+
+    // 普通客户即使已登录，也不能读取内部运行指标。
+    for uri in ["/api/metrics", "/metrics"] {
+        let response = send(
+            &app,
+            Request::builder()
+                .uri(uri)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
+    }
+
+    // 角色由服务端数据库决定。将该用户提升为管理员后，同一会话即可访问。
+    sqlx::query("UPDATE users SET role = 'admin' WHERE id = $1")
+        .bind(user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for uri in ["/api/metrics", "/metrics"] {
+        let response = send(
+            &app,
+            Request::builder()
+                .uri(uri)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+    }
+}
