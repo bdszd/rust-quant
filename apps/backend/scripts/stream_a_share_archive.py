@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Stream daily-bar rows from the A-share TAR archive as newline-delimited JSON.
-
-Only raw/bars_daily/*.parquet members are read. Each member is extracted to a
-temporary file and removed before the next member is processed; the archive is
-never unpacked as a whole. JSON records are written to stdout, diagnostics to
-stderr so the Rust importer can consume stdout safely.
-"""
+"""Stream A-share daily-bar Parquet rows from a TAR archive as JSONL."""
 
 from __future__ import annotations
 
@@ -15,25 +9,13 @@ import shutil
 import sys
 import tarfile
 import tempfile
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 import duckdb
 
 EXPECTED_COLUMNS = (
-    "date",
-    "code",
-    "open",
-    "high",
-    "low",
-    "close",
-    "preclose",
-    "volume",
-    "amount",
-    "adjustflag",
-    "turn",
-    "tradestatus",
-    "pctChg",
-    "isST",
+    "date", "code", "open", "high", "low", "close", "preclose",
+    "volume", "amount", "adjustflag", "turn", "tradestatus", "pctChg", "isST",
 )
 
 
@@ -41,22 +23,31 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--archive", required=True)
     parser.add_argument("--chunk-size", type=int, default=1000)
-    parser.add_argument("--limit-files", type=int, default=0,
-                        help="test only the first N parquet files; 0 means all")
+    parser.add_argument(
+        "--limit-files", type=int, default=0,
+        help="test only the first N parquet files; 0 means all",
+    )
     return parser.parse_args()
 
 
 def parquet_members(archive: tarfile.TarFile):
     for member in archive:
-        name = member.name
-        path = PurePosixPath(name)
+        path = PurePosixPath(member.name)
         if (
             member.isfile()
-            and name.startswith("raw/bars_daily/")
-            and name.endswith(".parquet")
+            and member.name.startswith("raw/bars_daily/")
+            and member.name.endswith(".parquet")
             and not path.name.startswith("._")
         ):
             yield member
+
+
+def emit_file_marker(name: str) -> None:
+    """Keep empty Parquet files in the import-batch source-file count."""
+    sys.stdout.write(
+        json.dumps({"source_file": name, "record": None}, separators=(",", ":")) + "\n"
+    )
+    sys.stdout.flush()
 
 
 def main() -> int:
@@ -76,10 +67,11 @@ def main() -> int:
                 if source is None:
                     raise RuntimeError(f"cannot read archive member: {member.name}")
 
-                temp_path = PurePosixPath(temp_dir) / f"{file_count:06d}.parquet"
-                with source, open(temp_path, "wb") as target:
+                temp_path = Path(temp_dir) / f"{file_count:06d}.parquet"
+                with source, temp_path.open("wb") as target:
                     shutil.copyfileobj(source, target, length=1024 * 1024)
 
+                file_rows = 0
                 connection = duckdb.connect(database=":memory:")
                 try:
                     reader = connection.execute(
@@ -97,7 +89,7 @@ def main() -> int:
                             break
                         for values in rows:
                             record = {
-                                column: (None if value is None else str(value))
+                                column: None if value is None else str(value)
                                 for column, value in zip(columns, values, strict=True)
                             }
                             output = {
@@ -108,14 +100,19 @@ def main() -> int:
                                 json.dumps(output, ensure_ascii=False, separators=(",", ":"))
                                 + "\n"
                             )
+                            file_rows += 1
                             row_count += 1
                     sys.stdout.flush()
                 finally:
                     connection.close()
 
+                if file_rows == 0:
+                    emit_file_marker(member.name)
+
                 file_count += 1
                 print(
-                    f"读取文件 {file_count}: {member.name}；累计记录 {row_count}",
+                    f"读取文件 {file_count}: {member.name}；"
+                    f"本文件 {file_rows} 条；累计 {row_count} 条",
                     file=sys.stderr,
                     flush=True,
                 )
