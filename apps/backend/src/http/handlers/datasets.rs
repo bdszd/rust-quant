@@ -44,7 +44,13 @@ pub async fn list_datasets(
         .datasets
         .list_datasets(current_user.user_id)
         .await
-        .map_err(|message| api_error(StatusCode::INTERNAL_SERVER_ERROR, message))?;
+        .map_err(|message| {
+            eprintln!("查询数据集列表失败：{message}");
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "数据集服务暂时不可用，请稍后重试",
+            )
+        })?;
 
     Ok(Json(datasets))
 }
@@ -73,12 +79,15 @@ pub async fn create_dataset(
         .create_dataset(current_user.user_id, request.name, source)
         .await
         .map_err(|message| {
-            let status = if message.contains("数据集名称") {
-                StatusCode::BAD_REQUEST
+            if message.contains("数据集名称") {
+                api_error(StatusCode::BAD_REQUEST, message)
             } else {
-                StatusCode::INTERNAL_SERVER_ERROR
-            };
-            api_error(status, message)
+                eprintln!("创建数据集失败：{message}");
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "数据集服务暂时不可用，请稍后重试",
+                )
+            }
         })?;
 
     Ok((

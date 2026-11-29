@@ -147,7 +147,11 @@ pub async fn create_backtest(
             ),
             BacktestApplicationError::DatasetCatalog(message)
             | BacktestApplicationError::Repository(message) => {
-                api_error(StatusCode::INTERNAL_SERVER_ERROR, message.to_string())
+                eprintln!("创建回测任务时发生内部错误：{message}");
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "回测服务暂时不可用，请稍后重试",
+                )
             }
         })?;
 
@@ -177,7 +181,13 @@ pub async fn list_backtests(
         .backtest
         .list_tasks(current_user.user_id, 50)
         .await
-        .map_err(|error| api_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+        .map_err(|error| {
+            eprintln!("查询回测任务列表失败：{error}");
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "回测服务暂时不可用，请稍后重试",
+            )
+        })?;
 
     Ok(Json(
         tasks
@@ -200,7 +210,13 @@ pub async fn get_backtest(
         .backtest
         .get_task(task_id, current_user.user_id)
         .await
-        .map_err(|error| api_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+        .map_err(|error| {
+            eprintln!("查询回测任务详情失败：{error}");
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "回测服务暂时不可用，请稍后重试",
+            )
+        })?;
 
     task.map(|view| Json(BacktestTaskResponse::from_view(view)))
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, format!("找不到回测任务：{id}")))

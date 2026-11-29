@@ -1,9 +1,12 @@
 use std::{env, time::Duration};
 
 use axum::{
+    Extension, Json,
     Router,
-    http::{HeaderValue, Method, header},
-    middleware,
+    extract::{Request, State},
+    http::{HeaderValue, Method, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::get,
 };
 use tower_http::cors::CorsLayer;
@@ -11,9 +14,10 @@ use tower_http::cors::CorsLayer;
 use crate::{
     app::state::AppState,
     http::{
+        error::{ApiError, api_error},
         handlers,
         middleware::{
-            authentication::require_auth,
+            authentication::{CurrentUser, require_auth},
             authorization::require_admin_role,
         },
     },
@@ -55,6 +59,10 @@ pub fn build_router(state: AppState) -> Router {
             "/api/datasets",
             get(handlers::datasets::list_datasets).post(handlers::datasets::create_dataset),
         )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            limit_resource_reads,
+        ))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
     // 不需要登录的接口。
@@ -105,4 +113,50 @@ fn cors_layer() -> CorsLayer {
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
         .expose_headers([header::RETRY_AFTER])
         .max_age(Duration::from_secs(3600))
+}
+
+
+/// 对已认证用户的资源读取进行统一限流。
+///
+/// 当前仅覆盖数据集列表、回测任务列表和回测任务详情；
+/// 其他请求方法（例如创建任务、创建数据集、退出登录）不消耗读取额度。
+async fn limit_resource_reads(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    request: Request,
+    next: Next,
+) -> Result<Response, (StatusCode, Json<ApiError>)> {
+    let path = request.uri().path();
+    let is_resource_read = request.method() == Method::GET
+        && (path == "/api/datasets"
+            || path == "/api/backtests"
+            || path.starts_with("/api/backtests/"));
+
+    if !is_resource_read {
+        return Ok(next.run(request).await);
+    }
+
+    let retry_after = state
+        .login_rate_limiter
+        .check_resource_read(current_user.user_id)
+        .await
+        .map_err(|_| {
+            api_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "资源访问服务暂时不可用，请稍后重试",
+            )
+        })?;
+
+    if let Some(seconds) = retry_after {
+        return Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, seconds.to_string())],
+            Json(ApiError {
+                error: "资源获取过于频繁，请稍后再试".to_string(),
+            }),
+        )
+            .into_response());
+    }
+
+    Ok(next.run(request).await)
 }

@@ -975,3 +975,91 @@ async fn successful_login_resets_account_limit_but_keeps_ip_limit(pool: PgPool) 
     .await;
     assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
 }
+
+
+#[sqlx::test(migrations = "./migrations")]
+async fn resource_reads_are_rate_limited_per_user(pool: PgPool) {
+    let app = test_app(pool);
+
+    async fn register_and_login(app: &axum::Router, username: &str) -> String {
+        let response = send(
+            app,
+            json_request(
+                "POST",
+                "/api/auth/register",
+                serde_json::json!({
+                    "username": username,
+                    "email": format!("{username}@example.test"),
+                    "password": "correct-horse-battery"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+
+        let response = send(
+            app,
+            json_request(
+                "POST",
+                "/api/auth/login",
+                serde_json::json!({
+                    "identifier": username,
+                    "password": "correct-horse-battery"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let login: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        login["token"].as_str().unwrap().to_owned()
+    }
+
+    let token_a = register_and_login(&app, "resource_limit_a").await;
+    let token_b = register_and_login(&app, "resource_limit_b").await;
+
+    // 同一用户在 60 秒窗口内前 60 次读取正常。
+    for attempt in 1..=60 {
+        let response = send(
+            &app,
+            Request::builder()
+                .uri("/api/datasets")
+                .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "resource read {attempt} should be allowed"
+        );
+    }
+
+    // 限流按用户隔离，A 达到上限不影响 B。
+    let response = send(
+        &app,
+        Request::builder()
+            .uri("/api/datasets")
+            .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // A 的第 61 次读取返回 429 和 Retry-After。
+    let response = send(
+        &app,
+        Request::builder()
+            .uri("/api/datasets")
+            .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(response.headers().get(header::RETRY_AFTER).is_some());
+}

@@ -8,6 +8,8 @@ use sqlx::PgPool;
 
 const WINDOW_MINUTES: i64 = 15;
 const MAX_REGISTRATION_ATTEMPTS_PER_WINDOW: i32 = 10;
+const RESOURCE_READ_WINDOW_SECONDS: i32 = 60;
+const MAX_RESOURCE_READS_PER_WINDOW: i32 = 60;
 static CLEANUP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// 基于 PostgreSQL 的登录频率限制器。
@@ -139,6 +141,67 @@ impl LoginRateLimiter {
         }
 
         if attempts > MAX_REGISTRATION_ATTEMPTS_PER_WINDOW {
+            return Ok(Some(retry_after.max(1) as u64));
+        }
+
+        Ok(None)
+    }
+
+    /// 对已登录用户的资源读取进行限流。
+    ///
+    /// 所有资源读取共用用户级计数：每 60 秒最多 60 次。
+    /// 计数复用 PostgreSQL 中现有的 login_rate_limits 表，
+    /// 因此多个 Backend 实例共享额度，不需要新增表或迁移。
+    pub async fn check_resource_read(
+        &self,
+        user_id: uuid::Uuid,
+    ) -> Result<Option<u64>, sqlx::Error> {
+        let key = digest_key("resource-read", &user_id.to_string());
+        let (attempts, retry_after): (i32, i64) = sqlx::query_as(
+            r#"
+            INSERT INTO login_rate_limits (bucket_key, window_started_at, attempts)
+            VALUES ($1, clock_timestamp(), 1)
+            ON CONFLICT (bucket_key) DO UPDATE
+            SET
+                window_started_at = CASE
+                    WHEN login_rate_limits.window_started_at
+                        <= clock_timestamp() - make_interval(secs => $2)
+                    THEN clock_timestamp()
+                    ELSE login_rate_limits.window_started_at
+                END,
+                attempts = CASE
+                    WHEN login_rate_limits.window_started_at
+                        <= clock_timestamp() - make_interval(secs => $2)
+                    THEN 1
+                    ELSE login_rate_limits.attempts + 1
+                END
+            RETURNING
+                attempts,
+                GREATEST(
+                    1,
+                    CEIL(EXTRACT(EPOCH FROM (
+                        window_started_at + make_interval(secs => $2) - clock_timestamp()
+                    )))
+                )::BIGINT
+            "#,
+        )
+        .bind(&key)
+        .bind(RESOURCE_READ_WINDOW_SECONDS)
+        .fetch_one(&self.pool)
+        .await?;
+
+        if CLEANUP_COUNTER
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(100)
+        {
+            sqlx::query(
+                "DELETE FROM login_rate_limits WHERE window_started_at < clock_timestamp() - INTERVAL '1 day'",
+            )
+            .execute(&self.pool)
+            .await?;
+        }
+
+        if attempts > MAX_RESOURCE_READS_PER_WINDOW {
             return Ok(Some(retry_after.max(1) as u64));
         }
 
