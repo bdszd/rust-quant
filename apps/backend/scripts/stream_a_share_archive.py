@@ -105,6 +105,7 @@ def main() -> int:
                     sys.stdout.flush()
                 finally:
                     connection.close()
+                    temp_path.unlink(missing_ok=True)
 
                 if file_rows == 0:
                     emit_file_marker(member.name)
