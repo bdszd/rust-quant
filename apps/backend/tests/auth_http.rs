@@ -775,3 +775,77 @@ async fn metrics_endpoints_require_admin_role(pool: PgPool) {
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
     }
 }
+
+
+#[sqlx::test(migrations = "./migrations")]
+async fn registration_is_rate_limited_by_client_ip(pool: PgPool) {
+    let app = test_app(pool);
+
+    // 即使注册数据本身无效，也会计入来源 IP 的请求次数，
+    // 防止攻击者通过反复提交无效数据绕过注册入口限流。
+    for attempt in 1..=10 {
+        let response = send(
+            &app,
+            json_request(
+                "POST",
+                "/api/auth/register",
+                serde_json::json!({
+                    "username": format!("rate_register_{attempt}"),
+                    "email": format!("rate-register-{attempt}@example.test"),
+                    "password": "short"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "attempt {attempt} should reach registration validation"
+        );
+    }
+
+    let response = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/auth/register",
+            serde_json::json!({
+                "username": "rate_register_blocked",
+                "email": "rate-register-blocked@example.test",
+                "password": "short"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(response.headers().get(header::RETRY_AFTER).is_some());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn registration_rejects_passwords_over_128_bytes(pool: PgPool) {
+    let app = test_app(pool);
+
+    let response = send(
+        &app,
+        json_request(
+            "POST",
+            "/api/auth/register",
+            serde_json::json!({
+                "username": "oversized_password_user",
+                "email": "oversized-password@example.test",
+                "password": "a".repeat(129)
+            }),
+        ),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let error: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(
+        error["error"]
+            .as_str()
+            .unwrap()
+            .contains("password cannot exceed 128 bytes")
+    );
+}
