@@ -911,8 +911,8 @@ async fn successful_login_resets_account_limit_but_keeps_ip_limit(pool: PgPool) 
     .await;
     assert_eq!(registration.status(), StatusCode::CREATED);
 
-    // 先累计 10 次错误密码尝试，账号额度此时已经用完。
-    for attempt in 1..=10 {
+    // 累计 9 次错误尝试，仍未触发账号限流，因此正确密码仍有机会完成认证。
+    for attempt in 1..=9 {
         let response = send(
             &app,
             json_request(
@@ -928,22 +928,7 @@ async fn successful_login_resets_account_limit_but_keeps_ip_limit(pool: PgPool) 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{attempt}");
     }
 
-    // 第 11 次会被账号维度限流。
-    let blocked = send(
-        &app,
-        json_request(
-            "POST",
-            "/api/auth/login",
-            serde_json::json!({
-                "identifier": "login_reset_user",
-                "password": "wrong-password"
-            }),
-        ),
-    )
-    .await;
-    assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
-
-    // 成功登录清除该账号的计数。
+    // 成功登录后清除该账号的尝试计数。
     let success = send(
         &app,
         json_request(
@@ -958,7 +943,8 @@ async fn successful_login_resets_account_limit_but_keeps_ip_limit(pool: PgPool) 
     .await;
     assert_eq!(success.status(), StatusCode::OK);
 
-    // 账号额度重新开始计数，前 10 次仍可尝试。
+    // 如果账号计数没有清零，这组请求会在第 2 次失败时触发限流。
+    // 正常情况下，成功登录后可重新进行完整的 10 次尝试。
     for attempt in 1..=10 {
         let response = send(
             &app,
@@ -975,7 +961,7 @@ async fn successful_login_resets_account_limit_but_keeps_ip_limit(pool: PgPool) 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{attempt}");
     }
 
-    let blocked_again = send(
+    let blocked = send(
         &app,
         json_request(
             "POST",
@@ -987,5 +973,5 @@ async fn successful_login_resets_account_limit_but_keeps_ip_limit(pool: PgPool) 
         ),
     )
     .await;
-    assert_eq!(blocked_again.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
 }
