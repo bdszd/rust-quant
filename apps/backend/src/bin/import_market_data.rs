@@ -159,7 +159,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
                 mark_failed(&pool, &batch_key).await?;
                 return Err("归档中没有可导入的 Raw 行情或标准行情为空".into());
             }
-            complete_import(&pool, dataset_id, &batch_key, &raw_sha256, &stats).await?;
+            if let Err(error) = complete_import(&pool, dataset_id, &batch_key, &raw_sha256, &stats).await {\n                if let Err(mark_error) = mark_failed(&pool, &batch_key).await {\n                    eprintln!("同时更新批次失败状态时出错：{mark_error}");\n                }\n                return Err(error);\n            }
             println!("导入成功：");
             println!("  Raw 行数：{}", stats.raw_rows);
             println!("  标准行情行数：{}", stats.standard_rows);
