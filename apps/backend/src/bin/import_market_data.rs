@@ -368,9 +368,9 @@ async fn stream_and_import(
 }
 
 fn normalize_item(
-    item: StreamItem,
+    source_file: String,
+    record: RawRecord,
 ) -> Result<(RawCopyRow, Option<BarRow>, bool), Box<dyn Error>> {
-    let record = item.record;
     let source_symbol = record.code.clone().unwrap_or_default();
     let source_date = record.date.clone().unwrap_or_default();
     let payload = serde_json::to_value(&record)?;
