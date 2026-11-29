@@ -10,11 +10,29 @@ use tower_http::cors::CorsLayer;
 
 use crate::{
     app::state::AppState,
-    http::{handlers, middleware::authentication::require_auth},
+    http::{
+        handlers,
+        middleware::{
+            authentication::require_auth,
+            authorization::require_admin_role,
+        },
+    },
 };
 
 pub fn build_router(state: AppState) -> Router {
-    // 需要登录才能访问的接口。
+    // 需要管理员身份才能访问的运维监控接口。
+    // require_auth 必须在 require_admin_role 外层执行，先建立 CurrentUser，
+    // 再由管理员中间件读取当前用户角色。
+    let admin_routes = Router::new()
+        .route("/api/metrics", get(handlers::metrics::get_metrics))
+        .route("/metrics", get(handlers::metrics::prometheus_metrics))
+        .route_layer(middleware::from_fn(require_admin_role))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_auth,
+        ));
+
+    // 需要登录才能访问的普通用户接口。
     let protected_routes = Router::new()
         .route(
             "/api/backtests",
@@ -42,8 +60,6 @@ pub fn build_router(state: AppState) -> Router {
     // 不需要登录的接口。
     Router::new()
         .route("/api/health", get(handlers::health::health))
-        .route("/api/metrics", get(handlers::metrics::get_metrics))
-        .route("/metrics", get(handlers::metrics::prometheus_metrics))
         // 登录接口不能放进 protected_routes，否则用户还没登录就无法登录。
         .route(
             "/api/auth/login",
@@ -54,6 +70,7 @@ pub fn build_router(state: AppState) -> Router {
             axum::routing::post(handlers::auth::register),
         )
         .merge(protected_routes)
+        .merge(admin_routes)
         .with_state(state)
         .layer(cors_layer())
 }
