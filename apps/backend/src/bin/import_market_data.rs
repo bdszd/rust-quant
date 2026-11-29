@@ -1,44 +1,76 @@
 use std::{
-    collections::HashMap,
+    collections::BTreeSet,
     env,
     error::Error,
-    fs,
+    fs::File,
+    io::Read,
     path::{Path, PathBuf},
-    str::FromStr,
+    process::Stdio,
 };
 
-use rust_decimal::Decimal;
-use serde_json::{Map, Value};
+use rust_decimal::{Decimal, prelude::ToPrimitive};
+use serde::Deserialize;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::{PgPool, Row, postgres::PgPoolOptions};
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    process::Command,
+};
 use uuid::Uuid;
 
-const DATASET_ID: &str = "00000000-0000-0000-0000-000000000002";
-const DATASET_NAME: &str = "000001.SZ 2006-2026 日线行情";
-const BATCH_KEY: &str = "tushare-000001.SZ-20060101-20261106-v1";
+const DATASET_ID: &str = "00000000-0000-0000-0000-000000000003";
+const DATASET_NAME: &str = "A股日线行情（a-share-raw-v0）";
+const SOURCE_TYPE: &str = "a_share_data";
+const IMPORTER_VERSION: &str = "a-share-archive-v1";
+const BATCH_SIZE: usize = 5_000;
 
-const RAW_HEADERS: &[&str] = &[
-    "ts_code",
-    "trade_date",
-    "open",
-    "high",
-    "low",
-    "close",
-    "pre_close",
-    "change",
-    "pct_chg",
-    "vol",
-    "amount",
-];
-const BAR_HEADERS: &[&str] = &[
-    "symbol", "date", "open", "high", "low", "close", "volume", "amount",
-];
+const COPY_RAW_SQL: &str = r#"
+COPY market_raw_daily_bars
+    (dataset_id, source_type, source_symbol, source_date, raw_payload,
+     batch_key, source_file, quality_issues)
+FROM STDIN WITH (FORMAT CSV, NULL '\N')
+"#;
+
+const COPY_BARS_SQL: &str = r#"
+COPY market_daily_bars
+    (dataset_id, symbol, trade_date, open, high, low, close, volume, amount)
+FROM STDIN WITH (FORMAT CSV, NULL '\N')
+"#;
+
+#[derive(Debug, Deserialize)]
+struct StreamItem {
+    source_file: String,
+    record: RawRecord,
+}
+
+#[derive(Debug, Deserialize, serde::Serialize)]
+struct RawRecord {
+    date: Option<String>,
+    code: Option<String>,
+    open: Option<String>,
+    high: Option<String>,
+    low: Option<String>,
+    close: Option<String>,
+    preclose: Option<String>,
+    volume: Option<String>,
+    amount: Option<String>,
+    adjustflag: Option<String>,
+    turn: Option<String>,
+    tradestatus: Option<String>,
+    #[serde(rename = "pctChg")]
+    pct_chg: Option<String>,
+    #[serde(rename = "isST")]
+    is_st: Option<String>,
+}
 
 #[derive(Debug)]
-struct RawRow {
-    symbol: String,
-    trade_date: String,
+struct RawCopyRow {
+    source_symbol: String,
+    source_date: String,
     payload: Value,
+    source_file: String,
+    quality_issues: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -50,306 +82,148 @@ struct BarRow {
     low: Decimal,
     close: Decimal,
     volume: i64,
-    amount: Decimal,
+    amount: Option<Decimal>,
 }
 
-struct Snapshot {
-    raw: Vec<RawRow>,
-    bars: Vec<BarRow>,
-    raw_sha256: String,
+#[derive(Default)]
+struct ImportStats {
+    raw_rows: i64,
+    standard_rows: i64,
+    rejected_rows: i64,
+    source_files: BTreeSet<String>,
+    first_trade_date: Option<String>,
+    last_trade_date: Option<String>,
     bars_sha256: String,
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
-    let args: Vec<String> = env::args().skip(1).collect();
-    let commit =
-        match args.as_slice() {
-            [] => false,
-            [flag] if flag == "--check" => false,
-            [flag] if flag == "--commit" => true,
-            _ => return Err(
-                "用法：cargo run -p quant-backend --bin import_market_data -- [--check|--commit]"
-                    .into(),
-            ),
-        };
+#[tokio::main]
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("导入失败：{error}");
+        std::process::exit(1);
+    }
+}
 
+async fn run() -> Result<(), Box<dyn Error>> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let raw_path = root.join("data/raw/tushare/000001.SZ/20060101_20261106.csv");
-    let bars_path = root.join("data/cleaned/tushare/000001.SZ/20060101_20261106/bars.csv");
-
-    let snapshot = load_and_validate(&raw_path, &bars_path)?;
-    println!("本地文件核对通过：");
-    println!("  Raw 行数：{}", snapshot.raw.len());
-    println!("  标准行情行数：{}", snapshot.bars.len());
-    println!(
-        "  日期范围：{} 至 {}",
-        snapshot.bars.first().unwrap().trade_date,
-        snapshot.bars.last().unwrap().trade_date
-    );
-    println!("  Raw SHA256：{}", snapshot.raw_sha256);
-    println!("  Bars SHA256：{}", snapshot.bars_sha256);
-
-    if !commit {
-        println!("当前为检查模式，没有连接数据库，也没有写入任何数据。");
-        println!("确认数据库 Migration 0006、0007、0008 已应用后，使用 --commit 才会导入。");
-        return Ok(());
-    }
-
-    let database_url = env::var("DATABASE_URL").map_err(|_| "导入模式必须设置 DATABASE_URL")?;
-    let runtime = tokio::runtime::Runtime::new()?;
-    runtime.block_on(import(&database_url, snapshot))?;
-    Ok(())
-}
-
-fn load_and_validate(raw_path: &Path, bars_path: &Path) -> Result<Snapshot, Box<dyn Error>> {
-    let raw_bytes = fs::read(raw_path)?;
-    let bars_bytes = fs::read(bars_path)?;
-    let raw_sha256 = hex_sha256(&raw_bytes);
-    let bars_sha256 = hex_sha256(&bars_bytes);
-
-    let mut raw_reader = csv::Reader::from_reader(raw_bytes.as_slice());
-    let raw_headers = raw_reader.headers()?.clone();
-    ensure_headers(&raw_headers, RAW_HEADERS, "Raw")?;
-
-    let mut raw = Vec::new();
-    for (index, record) in raw_reader.records().enumerate() {
-        let record = record?;
-        let values = record.iter().collect::<Vec<_>>();
-        if values.len() != RAW_HEADERS.len() {
-            return Err(format!("Raw 第 {} 行列数不正确", index + 2).into());
-        }
-        let fields: HashMap<&str, &str> = RAW_HEADERS
-            .iter()
-            .copied()
-            .zip(values.iter().copied())
-            .collect();
-        let symbol = required(fields["ts_code"], "ts_code", index)?;
-        let trade_date = raw_date(fields["trade_date"], index)?;
-
-        let mut payload = Map::new();
-        for (key, value) in RAW_HEADERS.iter().zip(values.iter()) {
-            payload.insert((*key).to_string(), Value::String((*value).to_string()));
-        }
-        raw.push(RawRow {
-            symbol: symbol.to_string(),
-            trade_date,
-            payload: Value::Object(payload),
+    let archive = env::var_os("A_SHARE_ARCHIVE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from("/media/sf_sharing/rust-quant-data/raw/a-share-raw-v0.tar")
         });
+    let helper = root.join("apps/backend/scripts/stream_a_share_archive.py");
+    if !archive.is_file() {
+        return Err(format!("找不到 A 股数据归档：{}", archive.display()).into());
+    }
+    if !helper.is_file() {
+        return Err(format!("找不到 Parquet 读取脚本：{}", helper.display()).into());
     }
 
-    let mut bars_reader = csv::Reader::from_reader(bars_bytes.as_slice());
-    let bars_headers = bars_reader.headers()?.clone();
-    ensure_headers(&bars_headers, BAR_HEADERS, "Cleaned")?;
+    let raw_sha256 = sha256_file(&archive)?;
+    let batch_key = format!("a-share-raw-v0-{}-v1", &raw_sha256[..16]);
+    println!("数据归档：{}", archive.display());
+    println!("归档 SHA256：{raw_sha256}");
+    println!("导入批次：{batch_key}");
+    println!("每批最多处理 {BATCH_SIZE} 条 Raw 记录。");
 
-    let mut bars = Vec::new();
-    for (index, record) in bars_reader.records().enumerate() {
-        let record = record?;
-        let values = record.iter().collect::<Vec<_>>();
-        if values.len() != BAR_HEADERS.len() {
-            return Err(format!("Cleaned 第 {} 行列数不正确", index + 2).into());
-        }
-        let fields: HashMap<&str, &str> = BAR_HEADERS
-            .iter()
-            .copied()
-            .zip(values.iter().copied())
-            .collect();
-        let symbol = required(fields["symbol"], "symbol", index)?.to_string();
-        let trade_date = clean_date(fields["date"], index)?;
-        let volume_decimal = decimal(fields["volume"], "volume", index)?;
-        let rounded_volume = volume_decimal.round();
-        if (volume_decimal - rounded_volume).abs() > Decimal::new(1, 6) {
-            return Err(format!(
-                "Cleaned 第 {} 行 volume 不是整数股数：{}",
-                index + 2,
-                fields["volume"]
-            )
-            .into());
-        }
-        let volume = rounded_volume.to_string().parse::<i64>()?;
-        if volume < 0 {
-            return Err(format!("Cleaned 第 {} 行 volume 为负数", index + 2).into());
-        }
-
-        bars.push(BarRow {
-            symbol,
-            trade_date,
-            open: decimal(fields["open"], "open", index)?,
-            high: decimal(fields["high"], "high", index)?,
-            low: decimal(fields["low"], "low", index)?,
-            close: decimal(fields["close"], "close", index)?,
-            volume,
-            amount: decimal(fields["amount"], "amount", index)?,
-        });
-    }
-
-    if raw.is_empty() || raw.len() != bars.len() {
-        return Err(format!(
-            "Raw/Cleaned 行数不一致或为空：Raw={}，Cleaned={}",
-            raw.len(),
-            bars.len()
-        )
-        .into());
-    }
-
-    for (index, (raw_row, bar)) in raw.iter().zip(&bars).enumerate() {
-        if raw_row.symbol != "000001.SZ" || bar.symbol != "000001.SZ" {
-            return Err(format!("第 {} 条记录不是目标股票 000001.SZ", index + 1).into());
-        }
-        if raw_row.symbol != bar.symbol || raw_row.trade_date != bar.trade_date {
-            return Err(format!(
-                "第 {} 条 Raw 与 Cleaned 的股票代码或交易日期不一致",
-                index + 1
-            )
-            .into());
-        }
-        if index > 0 && bars[index - 1].trade_date >= bar.trade_date {
-            return Err(format!("Cleaned 日期未严格递增，位置：{}", index + 1).into());
-        }
-
-        let raw_open = decimal_from_payload(&raw_row.payload, "open", index)?;
-        let raw_high = decimal_from_payload(&raw_row.payload, "high", index)?;
-        let raw_low = decimal_from_payload(&raw_row.payload, "low", index)?;
-        let raw_close = decimal_from_payload(&raw_row.payload, "close", index)?;
-        let raw_volume = decimal_from_payload(&raw_row.payload, "vol", index)? * Decimal::from(100);
-        let raw_amount =
-            decimal_from_payload(&raw_row.payload, "amount", index)? * Decimal::from(1000);
-
-        if raw_open != bar.open
-            || raw_high != bar.high
-            || raw_low != bar.low
-            || raw_close != bar.close
-        {
-            return Err(format!("第 {} 条 Raw 与 Cleaned 的 OHLC 不一致", index + 1).into());
-        }
-        if (raw_volume - Decimal::from(bar.volume)).abs() > Decimal::new(1, 5) {
-            return Err(format!("第 {} 条 Raw/Cleaned 成交量换算不一致", index + 1).into());
-        }
-        if (raw_amount - bar.amount).abs() > Decimal::new(1, 2) {
-            return Err(format!("第 {} 条 Raw/Cleaned 成交额换算不一致", index + 1).into());
-        }
-    }
-
-    if raw.len() != 4_929 {
-        return Err(format!("本次预期导入 4,929 条记录，实际 Raw={} 条", raw.len()).into());
-    }
-    if bars.first().map(|row| row.trade_date.as_str()) != Some("2006-01-04")
-        || bars.last().map(|row| row.trade_date.as_str()) != Some("2026-11-06")
-    {
-        return Err("数据日期范围不符合预期，要求 2006-01-04 至 2026-11-06".into());
-    }
-
-    Ok(Snapshot {
-        raw,
-        bars,
-        raw_sha256,
-        bars_sha256,
-    })
-}
-
-fn ensure_headers(
-    actual: &csv::StringRecord,
-    expected: &[&str],
-    label: &str,
-) -> Result<(), Box<dyn Error>> {
-    let actual: Vec<&str> = actual.iter().collect();
-    if actual != expected {
-        return Err(format!("{label} CSV 表头不符合预期：{actual:?}").into());
-    }
-    Ok(())
-}
-
-fn required<'a>(value: &'a str, field: &str, index: usize) -> Result<&'a str, Box<dyn Error>> {
-    if value.trim().is_empty() {
-        return Err(format!("第 {} 条记录字段 {field} 为空", index + 2).into());
-    }
-    Ok(value)
-}
-
-fn decimal(value: &str, field: &str, index: usize) -> Result<Decimal, Box<dyn Error>> {
-    Decimal::from_str(value)
-        .map_err(|_| format!("第 {} 行字段 {field} 不是有效数字：{value}", index + 2).into())
-}
-
-fn decimal_from_payload(
-    payload: &Value,
-    field: &str,
-    index: usize,
-) -> Result<Decimal, Box<dyn Error>> {
-    let value = payload[field].as_str().ok_or("Raw payload 缺少数字字段")?;
-    decimal(value, field, index)
-}
-
-fn raw_date(value: &str, index: usize) -> Result<String, Box<dyn Error>> {
-    if value.len() != 8 || !value.chars().all(|c| c.is_ascii_digit()) {
-        return Err(format!("Raw 第 {} 行交易日期格式错误：{value}", index + 2).into());
-    }
-    Ok(format!(
-        "{}-{}-{}",
-        &value[0..4],
-        &value[4..6],
-        &value[6..8]
-    ))
-}
-
-fn clean_date(value: &str, index: usize) -> Result<String, Box<dyn Error>> {
-    if value.len() != 10
-        || value.as_bytes().get(4) != Some(&b'-')
-        || value.as_bytes().get(7) != Some(&b'-')
-    {
-        return Err(format!("Cleaned 第 {} 行交易日期格式错误：{value}", index + 2).into());
-    }
-    Ok(value.to_string())
-}
-
-fn hex_sha256(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-async fn import(database_url: &str, snapshot: Snapshot) -> Result<(), Box<dyn Error>> {
+    let database_url =
+        env::var("DATABASE_URL").map_err(|_| "导入前必须设置 DATABASE_URL")?;
     let pool = PgPoolOptions::new()
         .max_connections(2)
-        .connect(database_url)
+        .connect(&database_url)
         .await?;
-    import_transaction(&pool, snapshot).await?;
+
+    let dataset_id = Uuid::parse_str(DATASET_ID)?;
+    match prepare_import(&pool, dataset_id, &batch_key, &raw_sha256).await? {
+        PrepareResult::AlreadyCompleted => {
+            println!("该归档快照已经成功导入，本次不重复写入。");
+            pool.close().await;
+            return Ok(());
+        }
+        PrepareResult::Started => {}
+    }
+
+    let import_result = stream_and_import(
+        &pool,
+        &root,
+        &helper,
+        &archive,
+        dataset_id,
+        &batch_key,
+    )
+    .await;
+
+    match import_result {
+        Ok(stats) => {
+            if stats.raw_rows == 0 || stats.standard_rows == 0 {
+                mark_failed(&pool, &batch_key).await?;
+                return Err("归档中没有可导入的 Raw 行情或标准行情为空".into());
+            }
+            complete_import(&pool, dataset_id, &batch_key, &raw_sha256, &stats).await?;
+            println!("导入成功：");
+            println!("  Raw 行数：{}", stats.raw_rows);
+            println!("  标准行情行数：{}", stats.standard_rows);
+            println!("  未标准化交易记录：{}", stats.rejected_rows);
+            println!("  Parquet 文件数：{}", stats.source_files.len());
+            println!(
+                "  日期范围：{} 至 {}",
+                stats.first_trade_date.as_deref().unwrap_or("-"),
+                stats.last_trade_date.as_deref().unwrap_or("-")
+            );
+            println!("  Raw SHA256：{raw_sha256}");
+            println!("  Bars SHA256：{}", stats.bars_sha256);
+            println!("  数据集 ID：{DATASET_ID}");
+        }
+        Err(error) => {
+            if let Err(mark_error) = mark_failed(&pool, &batch_key).await {
+                eprintln!("同时更新批次失败状态时出错：{mark_error}");
+            }
+            return Err(error);
+        }
+    }
+
     pool.close().await;
     Ok(())
 }
 
-async fn import_transaction(pool: &PgPool, snapshot: Snapshot) -> Result<(), Box<dyn Error>> {
-    let dataset_id = Uuid::parse_str(DATASET_ID)?;
-    let mut tx = pool.begin().await?;
+enum PrepareResult {
+    Started,
+    AlreadyCompleted,
+}
 
-    // 同一个数据集导入批次串行执行，避免两个导入进程同时通过重复检查。
+async fn prepare_import(
+    pool: &PgPool,
+    dataset_id: Uuid,
+    batch_key: &str,
+    raw_sha256: &str,
+) -> Result<PrepareResult, Box<dyn Error>> {
+    let mut tx = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(BATCH_KEY)
+        .bind(batch_key)
         .execute(&mut *tx)
         .await?;
 
-    let existing_batch = sqlx::query(
-        "SELECT raw_sha256, bars_sha256, raw_rows, standard_rows FROM market_data_import_batches WHERE batch_key = $1",
+    let existing = sqlx::query(
+        "SELECT raw_sha256, status FROM market_data_import_batches WHERE batch_key = $1",
     )
-    .bind(BATCH_KEY)
+    .bind(batch_key)
     .fetch_optional(&mut *tx)
     .await?;
 
-    if let Some(row) = existing_batch {
-        let raw_hash: String = row.try_get("raw_sha256")?;
-        let bars_hash: String = row.try_get("bars_sha256")?;
-        let raw_rows: i64 = row.try_get("raw_rows")?;
-        let standard_rows: i64 = row.try_get("standard_rows")?;
-        if raw_hash == snapshot.raw_sha256
-            && bars_hash == snapshot.bars_sha256
-            && raw_rows == snapshot.raw.len() as i64
-            && standard_rows == snapshot.bars.len() as i64
-        {
-            tx.rollback().await?;
-            println!("该文件快照已经导入过，指纹和行数一致；本次不重复写入。");
-            return Ok(());
+    if let Some(row) = existing {
+        let existing_hash: String = row.try_get("raw_sha256")?;
+        let status: String = row.try_get("status")?;
+        tx.rollback().await?;
+        if existing_hash != raw_sha256 {
+            return Err("批次键对应的归档指纹不一致；已停止导入".into());
         }
-        return Err(
-            "导入批次已存在，但文件指纹或行数不同。为避免覆盖/追加错误数据，已中止。".into(),
-        );
+        if status == "completed" {
+            return Ok(PrepareResult::AlreadyCompleted);
+        }
+        return Err(format!(
+            "该批次当前状态为 {status}，不会自动覆盖或清理部分导入的数据。请先检查数据库中的批次和数据集。"
+        )
+        .into());
     }
 
     let dataset_exists: bool =
@@ -358,85 +232,502 @@ async fn import_transaction(pool: &PgPool, snapshot: Snapshot) -> Result<(), Box
             .fetch_one(&mut *tx)
             .await?;
     if dataset_exists {
-        return Err("目标 dataset_id 已存在，但没有对应导入批次记录。为避免重复追加 Raw 或混入旧数据，已中止；请先人工检查数据库。".into());
+        tx.rollback().await?;
+        return Err(
+            "目标数据集 ID 已存在但没有对应批次记录。为避免混入旧数据，已中止；请先人工检查数据库。"
+                .into(),
+        );
     }
 
     sqlx::query(
         r#"INSERT INTO market_datasets
            (id, name, owner_type, owner_user_id, source_type, status)
-           VALUES ($1, $2, 'platform', NULL, 'tushare', 'active')"#,
+           VALUES ($1, $2, 'platform', NULL, $3, 'archived')"#,
     )
     .bind(dataset_id)
     .bind(DATASET_NAME)
+    .bind(SOURCE_TYPE)
     .execute(&mut *tx)
     .await?;
-
-    sqlx::query(
-        "INSERT INTO market_symbols (symbol) VALUES ('000001.SZ') ON CONFLICT (symbol) DO NOTHING",
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    for row in &snapshot.raw {
-        sqlx::query(
-            r#"INSERT INTO market_raw_daily_bars
-               (dataset_id, source_type, symbol, trade_date, raw_payload)
-               VALUES ($1, 'tushare', $2, $3, $4)"#,
-        )
-        .bind(dataset_id)
-        .bind(&row.symbol)
-        .bind(&row.trade_date)
-        .bind(&row.payload)
-        .execute(&mut *tx)
-        .await?;
-    }
-
-    for row in &snapshot.bars {
-        sqlx::query(
-            r#"INSERT INTO market_daily_bars
-               (dataset_id, symbol, trade_date, open, high, low, close, volume, amount)
-               VALUES ($1, $2, $3::date, $4::numeric, $5::numeric, $6::numeric,
-                       $7::numeric, $8, $9::numeric)"#,
-        )
-        .bind(dataset_id)
-        .bind(&row.symbol)
-        .bind(&row.trade_date)
-        .bind(row.open)
-        .bind(row.high)
-        .bind(row.low)
-        .bind(row.close)
-        .bind(row.volume)
-        .bind(row.amount)
-        .execute(&mut *tx)
-        .await?;
-    }
-
-    let first_date = &snapshot.bars.first().ok_or("Cleaned 数据为空")?.trade_date;
-    let last_date = &snapshot.bars.last().ok_or("Cleaned 数据为空")?.trade_date;
 
     sqlx::query(
         r#"INSERT INTO market_data_import_batches
            (batch_key, dataset_id, raw_sha256, bars_sha256, raw_rows,
-            standard_rows, first_trade_date, last_trade_date)
-           VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8::date)"#,
+            standard_rows, source_file_count, rejected_rows, status, importer_version)
+           VALUES ($1, $2, $3, NULL, 0, 0, 0, 0, 'running', $4)"#,
     )
-    .bind(BATCH_KEY)
+    .bind(batch_key)
     .bind(dataset_id)
-    .bind(&snapshot.raw_sha256)
-    .bind(&snapshot.bars_sha256)
-    .bind(snapshot.raw.len() as i64)
-    .bind(snapshot.bars.len() as i64)
+    .bind(raw_sha256)
+    .bind(IMPORTER_VERSION)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(PrepareResult::Started)
+}
+
+async fn stream_and_import(
+    pool: &PgPool,
+    root: &Path,
+    helper: &Path,
+    archive: &Path,
+    dataset_id: Uuid,
+    batch_key: &str,
+) -> Result<ImportStats, Box<dyn Error>> {
+    let python = env::var("PYTHON").unwrap_or_else(|_| "python3".to_string());
+    let mut child = Command::new(python)
+        .arg(helper)
+        .arg("--archive")
+        .arg(archive)
+        .current_dir(root)
+        .env("PYTHONUNBUFFERED", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .kill_on_drop(true)
+        .spawn()?;
+
+    let stdout = child.stdout.take().ok_or("无法读取 Python 读取器的标准输出")?;
+    let mut reader = BufReader::new(stdout);
+    let mut stats = ImportStats::default();
+    let mut raw_chunk = Vec::with_capacity(BATCH_SIZE);
+    let mut bars_chunk = Vec::with_capacity(BATCH_SIZE);
+    let mut bars_hasher = Sha256::new();
+    let mut line = String::new();
+
+    loop {
+        line.clear();
+        let bytes = reader.read_line(&mut line).await?;
+        if bytes == 0 {
+            break;
+        }
+        if line.trim().is_empty() {
+            continue;
+        }
+
+        let item: StreamItem = serde_json::from_str(&line)?;
+        stats.source_files.insert(item.source_file.clone());
+
+        let (raw_row, bar, rejected) = normalize_item(item)?;
+        raw_chunk.push(raw_row);
+        if let Some(bar) = bar {
+            update_bars_hash(&mut bars_hasher, &bar);
+            update_date_range(&mut stats, &bar.trade_date);
+            bars_chunk.push(bar);
+            stats.standard_rows += 1;
+        } else if rejected {
+            stats.rejected_rows += 1;
+        }
+        stats.raw_rows += 1;
+
+        if raw_chunk.len() >= BATCH_SIZE {
+            flush_chunk(
+                pool,
+                dataset_id,
+                batch_key,
+                &mut raw_chunk,
+                &mut bars_chunk,
+                &stats,
+            )
+            .await?;
+            println!(
+                "已处理 Raw {} 条，标准行情 {} 条",
+                stats.raw_rows, stats.standard_rows
+            );
+        }
+    }
+
+    let status = child.wait().await?;
+    if !status.success() {
+        return Err(format!("Python Parquet 读取器异常退出：{status}").into());
+    }
+
+    if !raw_chunk.is_empty() {
+        flush_chunk(
+            pool,
+            dataset_id,
+            batch_key,
+            &mut raw_chunk,
+            &mut bars_chunk,
+            &stats,
+        )
+        .await?;
+    }
+
+    stats.bars_sha256 = format!("{:x}", bars_hasher.finalize());
+    Ok(stats)
+}
+
+fn normalize_item(
+    item: StreamItem,
+) -> Result<(RawCopyRow, Option<BarRow>, bool), Box<dyn Error>> {
+    let record = item.record;
+    let source_symbol = record.code.clone().unwrap_or_default();
+    let source_date = record.date.clone().unwrap_or_default();
+    let payload = serde_json::to_value(&record)?;
+    let mut issues = Vec::new();
+
+    let normalized_date = normalize_date(&source_date);
+    if normalized_date.is_none() {
+        issues.push("invalid_trade_date".to_string());
+    }
+
+    let normalized_symbol = normalize_symbol(&source_symbol, &item.source_file);
+    if normalized_symbol.is_none() {
+        issues.push("invalid_symbol".to_string());
+    }
+
+    let trade_status = record.tradestatus.as_deref().unwrap_or("").trim();
+    if trade_status == "0" {
+        issues.push("suspended".to_string());
+    } else if trade_status != "1" {
+        issues.push("invalid_trade_status".to_string());
+    }
+
+    let mut bar = None;
+    let mut rejected = false;
+    if trade_status == "1" {
+        let parsed_ohlc = parse_ohlc(&record);
+        let parsed_volume = parse_volume(record.volume.as_deref());
+        match (
+            normalized_date.as_ref(),
+            normalized_symbol.as_ref(),
+            parsed_ohlc,
+            parsed_volume,
+        ) {
+            (Some(date), Some(symbol), Some((open, high, low, close)), Some(volume)) => {
+                let amount = parse_optional_nonnegative(record.amount.as_deref());
+                if record.amount.as_deref().is_some_and(|v| !v.trim().is_empty())
+                    && amount.is_none()
+                {
+                    issues.push("invalid_amount".to_string());
+                }
+                bar = Some(BarRow {
+                    symbol: symbol.clone(),
+                    trade_date: date.clone(),
+                    open,
+                    high,
+                    low,
+                    close,
+                    volume,
+                    amount,
+                });
+            }
+            _ => {
+                rejected = true;
+                if parsed_ohlc.is_none() {
+                    issues.push("invalid_or_missing_ohlc".to_string());
+                }
+                if parsed_volume.is_none() {
+                    issues.push("invalid_or_missing_volume".to_string());
+                }
+            }
+        }
+    }
+
+    Ok((
+        RawCopyRow {
+            source_symbol,
+            source_date,
+            payload,
+            source_file: item.source_file,
+            quality_issues: issues,
+        },
+        bar,
+        rejected,
+    ))
+}
+
+fn parse_ohlc(record: &RawRecord) -> Option<(Decimal, Decimal, Decimal, Decimal)> {
+    let open = parse_decimal(record.open.as_deref())?;
+    let high = parse_decimal(record.high.as_deref())?;
+    let low = parse_decimal(record.low.as_deref())?;
+    let close = parse_decimal(record.close.as_deref())?;
+    if open <= Decimal::ZERO
+        || high <= Decimal::ZERO
+        || low <= Decimal::ZERO
+        || close <= Decimal::ZERO
+        || high < low
+        || high < open
+        || high < close
+        || low > open
+        || low > close
+    {
+        return None;
+    }
+    Some((open, high, low, close))
+}
+
+fn parse_volume(value: Option<&str>) -> Option<i64> {
+    let decimal = parse_decimal(value)?;
+    if decimal < Decimal::ZERO || !decimal.fract().is_zero() {
+        return None;
+    }
+    decimal.to_i64()
+}
+
+fn parse_optional_nonnegative(value: Option<&str>) -> Option<Decimal> {
+    let value = value?.trim();
+    if value.is_empty() {
+        return None;
+    }
+    let decimal = Decimal::from_str_exact(value).ok()?;
+    (decimal >= Decimal::ZERO).then_some(decimal)
+}
+
+fn parse_decimal(value: Option<&str>) -> Option<Decimal> {
+    Decimal::from_str_exact(value?.trim()).ok()
+}
+
+fn normalize_date(value: &str) -> Option<String> {
+    let value = value.trim();
+    let normalized = if value.len() == 8 && value.bytes().all(|b| b.is_ascii_digit()) {
+        format!("{}-{}-{}", &value[0..4], &value[4..6], &value[6..8])
+    } else if value.len() == 10
+        && value.as_bytes().get(4) == Some(&b'-')
+        && value.as_bytes().get(7) == Some(&b'-')
+    {
+        value.to_string()
+    } else {
+        return None;
+    };
+    let bytes = normalized.as_bytes();
+    if !bytes.iter().enumerate().all(|(index, byte)| {
+        if index == 4 || index == 7 {
+            *byte == b'-'
+        } else {
+            byte.is_ascii_digit()
+        }
+    }) {
+        return None;
+    }
+    Some(normalized)
+}
+
+fn normalize_symbol(code: &str, source_file: &str) -> Option<String> {
+    let code = code.trim().to_ascii_lowercase();
+    let (digits, suffix) = if let Some(digits) = code.strip_prefix("sh.") {
+        (digits, "SH")
+    } else if let Some(digits) = code.strip_prefix("sz.") {
+        (digits, "SZ")
+    } else {
+        let file = Path::new(source_file).file_stem()?.to_str()?;
+        let file = file.strip_prefix("CN_")?;
+        let (exchange, digits) = file.split_once('_')?;
+        let suffix = match exchange {
+            "SSE" => "SH",
+            "SZSE" => "SZ",
+            _ => return None,
+        };
+        (digits, suffix)
+    };
+    if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(format!("{digits}.{suffix}"))
+}
+
+fn update_bars_hash(hasher: &mut Sha256, bar: &BarRow) {
+    let amount = bar.amount.map(|value| value.normalize().to_string()).unwrap_or_default();
+    let line = format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}\n",
+        bar.symbol,
+        bar.trade_date,
+        bar.open.normalize(),
+        bar.high.normalize(),
+        bar.low.normalize(),
+        bar.close.normalize(),
+        bar.volume,
+        amount
+    );
+    hasher.update(line.as_bytes());
+}
+
+fn update_date_range(stats: &mut ImportStats, date: &str) {
+    if stats.first_trade_date.as_deref().is_none_or(|current| date < current) {
+        stats.first_trade_date = Some(date.to_string());
+    }
+    if stats.last_trade_date.as_deref().is_none_or(|current| date > current) {
+        stats.last_trade_date = Some(date.to_string());
+    }
+}
+
+async fn flush_chunk(
+    pool: &PgPool,
+    dataset_id: Uuid,
+    batch_key: &str,
+    raw_rows: &mut Vec<RawCopyRow>,
+    bars: &mut Vec<BarRow>,
+    stats: &ImportStats,
+) -> Result<(), Box<dyn Error>> {
+    let raw_csv = encode_raw_csv(dataset_id, batch_key, raw_rows)?;
+    let bars_csv = encode_bars_csv(dataset_id, bars)?;
+    let symbols: Vec<String> = bars
+        .iter()
+        .map(|bar| bar.symbol.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    let mut tx = pool.begin().await?;
+    {
+        let mut copy = (&mut *tx).copy_in_raw(COPY_RAW_SQL).await?;
+        copy.send(raw_csv.as_slice()).await?;
+        copy.finish().await?;
+    }
+
+    if !symbols.is_empty() {
+        sqlx::query(
+            "INSERT INTO market_symbols(symbol) SELECT unnest($1::text[]) ON CONFLICT (symbol) DO NOTHING",
+        )
+        .bind(&symbols)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if !bars_csv.is_empty() {
+        let mut copy = (&mut *tx).copy_in_raw(COPY_BARS_SQL).await?;
+        copy.send(bars_csv.as_slice()).await?;
+        copy.finish().await?;
+    }
+
+    sqlx::query(
+        r#"UPDATE market_data_import_batches
+           SET raw_rows = $2, standard_rows = $3, rejected_rows = $4,
+               source_file_count = $5
+           WHERE batch_key = $1 AND status = 'running'"#,
+    )
+    .bind(batch_key)
+    .bind(stats.raw_rows)
+    .bind(stats.standard_rows)
+    .bind(stats.rejected_rows)
+    .bind(stats.source_files.len() as i32)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    raw_rows.clear();
+    bars.clear();
+    Ok(())
+}
+
+fn encode_raw_csv(
+    dataset_id: Uuid,
+    batch_key: &str,
+    rows: &[RawCopyRow],
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    let mut writer = csv::WriterBuilder::new()
+        .has_headers(false)
+        .from_writer(Vec::new());
+    let dataset = dataset_id.to_string();
+    for row in rows {
+        let payload = serde_json::to_string(&row.payload)?;
+        let issues = serde_json::to_string(&row.quality_issues)?;
+        writer.write_record([
+            dataset.as_str(),
+            SOURCE_TYPE,
+            row.source_symbol.as_str(),
+            row.source_date.as_str(),
+            payload.as_str(),
+            batch_key,
+            row.source_file.as_str(),
+            issues.as_str(),
+        ])?;
+    }
+    Ok(writer.into_inner()?)
+}
+
+fn encode_bars_csv(dataset_id: Uuid, bars: &[BarRow]) -> Result<Vec<u8>, Box<dyn Error>> {
+    let mut writer = csv::WriterBuilder::new()
+        .has_headers(false)
+        .from_writer(Vec::new());
+    let dataset = dataset_id.to_string();
+    for bar in bars {
+        let open = bar.open.normalize().to_string();
+        let high = bar.high.normalize().to_string();
+        let low = bar.low.normalize().to_string();
+        let close = bar.close.normalize().to_string();
+        let volume = bar.volume.to_string();
+        let amount = bar
+            .amount
+            .map(|value| value.normalize().to_string())
+            .unwrap_or_else(|| "\\N".to_string());
+        writer.write_record([
+            dataset.as_str(),
+            bar.symbol.as_str(),
+            bar.trade_date.as_str(),
+            open.as_str(),
+            high.as_str(),
+            low.as_str(),
+            close.as_str(),
+            volume.as_str(),
+            amount.as_str(),
+        ])?;
+    }
+    Ok(writer.into_inner()?)
+}
+
+fn sha256_file(path: &Path) -> Result<String, Box<dyn Error>> {
+    let mut file = File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 1024 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+async fn complete_import(
+    pool: &PgPool,
+    dataset_id: Uuid,
+    batch_key: &str,
+    raw_sha256: &str,
+    stats: &ImportStats,
+) -> Result<(), Box<dyn Error>> {
+    let first_date = stats.first_trade_date.as_deref().ok_or("没有标准行情日期")?;
+    let last_date = stats.last_trade_date.as_deref().ok_or("没有标准行情日期")?;
+
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        r#"UPDATE market_data_import_batches
+           SET raw_sha256 = $2, bars_sha256 = $3, raw_rows = $4,
+               standard_rows = $5, rejected_rows = $6, source_file_count = $7,
+               first_trade_date = $8::date, last_trade_date = $9::date,
+               imported_at = NOW(), completed_at = NOW(), status = 'completed'
+           WHERE batch_key = $1 AND status = 'running'"#,
+    )
+    .bind(batch_key)
+    .bind(raw_sha256)
+    .bind(&stats.bars_sha256)
+    .bind(stats.raw_rows)
+    .bind(stats.standard_rows)
+    .bind(stats.rejected_rows)
+    .bind(stats.source_files.len() as i32)
     .bind(first_date)
     .bind(last_date)
     .execute(&mut *tx)
     .await?;
 
+    sqlx::query(
+        "UPDATE market_datasets SET status = 'active', updated_at = NOW() WHERE id = $1 AND status = 'archived'",
+    )
+    .bind(dataset_id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
-    println!("导入事务已提交：dataset_id={DATASET_ID}");
-    println!(
-        "Raw rows={}，standard rows={}",
-        snapshot.raw.len(),
-        snapshot.bars.len()
-    );
+    Ok(())
+}
+
+async fn mark_failed(pool: &PgPool, batch_key: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE market_data_import_batches SET status = 'failed', completed_at = NOW() WHERE batch_key = $1 AND status = 'running'",
+    )
+    .bind(batch_key)
+    .execute(pool)
+    .await?;
     Ok(())
 }
