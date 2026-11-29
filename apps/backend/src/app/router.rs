@@ -116,10 +116,10 @@ fn cors_layer() -> CorsLayer {
 }
 
 
-/// 对已认证用户的资源读取进行统一限流。
+/// 对已认证用户的资源读取和创建操作进行统一限流。
 ///
-/// 当前仅覆盖数据集列表、回测任务列表和回测任务详情；
-/// 其他请求方法（例如创建任务、创建数据集、退出登录）不消耗读取额度。
+/// 读取额度：每用户每 60 秒 60 次；
+/// 创建额度：每用户每 60 秒创建 5 个回测任务、5 个数据集。
 async fn limit_resource_reads(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -127,32 +127,43 @@ async fn limit_resource_reads(
     next: Next,
 ) -> Result<Response, (StatusCode, Json<ApiError>)> {
     let path = request.uri().path();
-    let is_resource_read = request.method() == Method::GET
+    let method = request.method();
+
+    let retry_after = if method == Method::GET
         && (path == "/api/datasets"
             || path == "/api/backtests"
-            || path.starts_with("/api/backtests/"));
-
-    if !is_resource_read {
+            || path.starts_with("/api/backtests/"))
+    {
+        state
+            .login_rate_limiter
+            .check_resource_read(current_user.user_id)
+            .await
+    } else if method == Method::POST && path == "/api/backtests" {
+        state
+            .login_rate_limiter
+            .check_backtest_create(current_user.user_id)
+            .await
+    } else if method == Method::POST && path == "/api/datasets" {
+        state
+            .login_rate_limiter
+            .check_dataset_create(current_user.user_id)
+            .await
+    } else {
         return Ok(next.run(request).await);
     }
-
-    let retry_after = state
-        .login_rate_limiter
-        .check_resource_read(current_user.user_id)
-        .await
-        .map_err(|_| {
-            api_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "资源访问服务暂时不可用，请稍后重试",
-            )
-        })?;
+    .map_err(|_| {
+        api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "资源访问服务暂时不可用，请稍后重试",
+        )
+    })?;
 
     if let Some(seconds) = retry_after {
         return Ok((
             StatusCode::TOO_MANY_REQUESTS,
             [(header::RETRY_AFTER, seconds.to_string())],
             Json(ApiError {
-                error: "资源获取过于频繁，请稍后再试".to_string(),
+                error: "操作过于频繁，请稍后再试".to_string(),
             }),
         )
             .into_response());
