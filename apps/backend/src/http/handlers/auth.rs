@@ -140,8 +140,26 @@ pub async fn login(
 /// 用户注册接口。新用户由数据库默认赋予 customer 角色。
 pub async fn register(
     State(state): State<AppState>,
+    ConnectInfo(client): ConnectInfo<SocketAddr>,
     Json(payload): Json<RegisterRequest>,
-) -> Result<(StatusCode, Json<UserResponse>), (StatusCode, Json<ApiError>)> {
+) -> Result<axum::response::Response, (StatusCode, Json<ApiError>)> {
+    let retry_after = state
+        .login_rate_limiter
+        .check_registration_ip(client.ip())
+        .await
+        .map_err(|_| api_error(StatusCode::SERVICE_UNAVAILABLE, "注册服务暂时不可用"))?;
+
+    if let Some(seconds) = retry_after {
+        return Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, seconds.to_string())],
+            Json(ApiError {
+                error: "注册请求过于频繁，请稍后再试".to_string(),
+            }),
+        )
+            .into_response());
+    }
+
     let new_user = NewUser {
         username: payload.username,
         email: payload.email,
@@ -162,7 +180,7 @@ pub async fn register(
             _ => api_error(StatusCode::INTERNAL_SERVER_ERROR, "注册服务暂时不可用"),
         })?;
 
-    Ok((StatusCode::CREATED, Json(UserResponse::from(user))))
+    Ok((StatusCode::CREATED, Json(UserResponse::from(user))).into_response())
 }
 
 /// 退出当前登录会话。
