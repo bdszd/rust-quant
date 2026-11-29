@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
 const WINDOW_MINUTES: i64 = 15;
+const MAX_REGISTRATION_ATTEMPTS_PER_WINDOW: i32 = 10;
 static CLEANUP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// 基于 PostgreSQL 的登录频率限制器。
@@ -79,6 +80,66 @@ impl LoginRateLimiter {
             )
             .execute(&self.pool)
             .await?;
+        }
+
+        Ok(None)
+    }
+
+    /// 检查同一来源 IP 的注册频率。
+    ///
+    /// 注册不依赖账号是否存在，因此只按来源 IP 计数；计数与登录限制共用
+    /// PostgreSQL 表，在多个 Backend 实例之间保持一致。
+    pub async fn check_registration_ip(
+        &self,
+        client_ip: IpAddr,
+    ) -> Result<Option<u64>, sqlx::Error> {
+        let key = digest_key("registration-ip", &client_ip.to_string());
+        let (attempts, retry_after): (i32, i64) = sqlx::query_as(
+            r#"
+            INSERT INTO login_rate_limits (bucket_key, window_started_at, attempts)
+            VALUES ($1, clock_timestamp(), 1)
+            ON CONFLICT (bucket_key) DO UPDATE
+            SET
+                window_started_at = CASE
+                    WHEN login_rate_limits.window_started_at
+                        <= clock_timestamp() - make_interval(mins => $2)
+                    THEN clock_timestamp()
+                    ELSE login_rate_limits.window_started_at
+                END,
+                attempts = CASE
+                    WHEN login_rate_limits.window_started_at
+                        <= clock_timestamp() - make_interval(mins => $2)
+                    THEN 1
+                    ELSE login_rate_limits.attempts + 1
+                END
+            RETURNING
+                attempts,
+                GREATEST(
+                    1,
+                    CEIL(EXTRACT(EPOCH FROM (
+                        window_started_at + make_interval(mins => $2) - clock_timestamp()
+                    )))
+                )::BIGINT
+            "#,
+        )
+        .bind(&key)
+        .bind(WINDOW_MINUTES as i32)
+        .fetch_one(&self.pool)
+        .await?;
+
+        if CLEANUP_COUNTER
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(100)
+        {
+            sqlx::query(
+                "DELETE FROM login_rate_limits WHERE window_started_at < clock_timestamp() - INTERVAL '1 day'",
+            )
+            .execute(&self.pool)
+            .await?;
+        }
+
+        if attempts > MAX_REGISTRATION_ATTEMPTS_PER_WINDOW {
+            return Ok(Some(retry_after.max(1) as u64));
         }
 
         Ok(None)
