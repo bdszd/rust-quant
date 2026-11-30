@@ -81,6 +81,7 @@ pub fn run_with_indicators<S: IndicatorStrategy + ?Sized>(
     strategy: &mut S,
     config: &BacktestConfig,
 ) -> Result<BacktestResult, crate::indicators::IndicatorError> {
+    config.validate();
     let mut indicators = crate::indicators::IndicatorCalculator::new(bars);
 
     for request in strategy.indicator_requests() {
