@@ -309,6 +309,30 @@ mod tests {
     }
 
     #[test]
+    fn indicator_view_exposes_current_and_past_values_only() {
+        let bars = vec![
+            make_bar(10.0),
+            make_bar(20.0),
+            make_bar(30.0),
+            make_bar(40.0),
+        ];
+        let mut calculator = IndicatorCalculator::new(&bars);
+        let request = IndicatorRequest::Sma { window: 1 };
+
+        calculator.calculate(request).unwrap();
+
+        let view = IndicatorView::new(&calculator, 2);
+
+        assert_eq!(view.current_index(), 2);
+        assert_eq!(view.series_value(&request, 0), Some(30.0));
+        assert_eq!(view.series_value(&request, 1), Some(20.0));
+        assert_eq!(view.series_value(&request, 2), Some(10.0));
+
+        // bars_ago=3 would point before the beginning of this data series.
+        assert_eq!(view.series_value(&request, 3), None);
+    }
+
+    #[test]
     fn clears_cache_without_changing_input_data() {
         let bars = vec![make_bar(10.0), make_bar(11.0)];
         let mut calculator = IndicatorCalculator::new(&bars);
