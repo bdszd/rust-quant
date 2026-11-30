@@ -1,7 +1,7 @@
 pub mod baseline;
+pub mod core;
 pub mod mean_reversion;
 pub mod momentum;
-pub mod core;
 pub mod portfolio;
 pub mod trend;
 pub mod volatility;
@@ -22,6 +22,6 @@ pub use core::{
 // 按策略类别导出。
 pub use baseline::BuyAndHoldStrategy;
 pub use portfolio::FixedWeightStrategy;
-pub use trend::SmaCrossStrategy;
+pub use trend::{EmaCrossStrategy, SmaCrossStrategy};
 
 // 兼容原有调用路径，避免现有用户代码立即失效。
