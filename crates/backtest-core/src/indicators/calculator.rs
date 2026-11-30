@@ -153,6 +153,51 @@ mod tests {
     }
 
     #[test]
+    fn calculates_all_nine_supported_indicators() {
+        let bars = (0..40)
+            .map(|index| {
+                let close = 10.0 + index as f64 * 0.5 + (index % 3) as f64;
+                Bar {
+                    symbol: "000001.SZ".to_string(),
+                    date: format!("2024-01-{:02}", index + 1),
+                    open: close - 0.2,
+                    high: close + 1.0,
+                    low: close - 1.0,
+                    close,
+                    volume: 1000.0 + index as f64 * 10.0,
+                    amount: None,
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut calculator = IndicatorCalculator::new(&bars);
+
+        let requests = [
+            IndicatorRequest::Sma { window: 5 },
+            IndicatorRequest::Ema { window: 5 },
+            IndicatorRequest::Macd {
+                fast_period: 2,
+                slow_period: 5,
+                signal_period: 3,
+            },
+            IndicatorRequest::Rsi { period: 5 },
+            IndicatorRequest::Atr { period: 5 },
+            IndicatorRequest::Bollinger {
+                window: 5,
+                multiplier: 2.0,
+            },
+            IndicatorRequest::Vwap,
+            IndicatorRequest::Obv,
+            IndicatorRequest::Mfi { period: 5 },
+        ];
+
+        for request in requests {
+            calculator.calculate(request).unwrap();
+        }
+
+        assert_eq!(calculator.cached_count(), 9);
+    }
+
+    #[test]
     fn reuses_cached_result_for_identical_request() {
         let bars = vec![make_bar(10.0), make_bar(11.0), make_bar(12.0)];
         let mut calculator = IndicatorCalculator::new(&bars);
