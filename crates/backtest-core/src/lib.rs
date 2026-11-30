@@ -9,14 +9,18 @@ pub mod portfolio;
 pub mod strategy;
 
 pub use data::{Bar, DataLoadError, MultiAssetData, load_data, load_multi_asset_data};
-pub use engine::{BacktestConfig, BacktestResult, PortfolioBacktestResult, run, run_portfolio};
+pub use engine::{
+    BacktestConfig, BacktestResult, PortfolioBacktestResult, run, run_portfolio,
+    run_with_indicators,
+};
 pub use execution::{ExecutionMode, Trade};
 pub use portfolio::{
     AssetPosition, AssetPositionSnapshot, MultiAssetPortfolio, MultiAssetSnapshot,
     PortfolioSnapshot,
 };
 pub use strategy::{
-    BuyAndHoldStrategy, FixedWeightStrategy, PortfolioStrategy, Signal, SmaCrossStrategy, Strategy,
+    BuyAndHoldStrategy, FixedWeightStrategy, IndicatorStrategy, PortfolioStrategy, Signal,
+    SmaCrossStrategy, Strategy,
     TargetWeight,
 };
 
@@ -130,6 +134,22 @@ mod tests {
         assert!((result.final_equity - 583.423).abs() < 1e-9);
         assert!((result.total_return - (-0.416577)).abs() < 1e-9);
         assert!((result.max_drawdown - 0.416577).abs() < 1e-9);
+    }
+
+    #[test]
+    fn batch_indicator_backtest_matches_legacy_sma_cross_result() {
+        let bars = crossover_bars();
+
+        let mut legacy_strategy = SmaCrossStrategy::new(2, 3);
+        let legacy_result = run(&bars, &mut legacy_strategy, &test_config());
+
+        let mut batch_strategy = SmaCrossStrategy::new(2, 3);
+        let batch_result =
+            run_with_indicators(&bars, &mut batch_strategy, &test_config()).unwrap();
+
+        assert_eq!(batch_result.trades, legacy_result.trades);
+        assert_eq!(batch_result.history, legacy_result.history);
+        assert_eq!(batch_result.final_equity, legacy_result.final_equity);
     }
 
     #[test]
