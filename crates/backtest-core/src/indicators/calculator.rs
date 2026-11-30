@@ -13,13 +13,16 @@ use crate::indicators::{
 ///
 /// 通过 `bars_ago` 读取当前或历史位置；不能读取当前索引之后的数据。
 /// 该视图只在策略回调期间借用计算器，不拥有或复制指标序列。
-pub struct IndicatorView<'a> {
-    calculator: &'a IndicatorCalculator<'a>,
+pub struct IndicatorView<'view, 'bars> {
+    calculator: &'view IndicatorCalculator<'bars>,
     current_index: usize,
 }
 
-impl<'a> IndicatorView<'a> {
-    fn new(calculator: &'a IndicatorCalculator<'a>, current_index: usize) -> Self {
+impl<'view, 'bars> IndicatorView<'view, 'bars> {
+    pub(crate) fn new(
+        calculator: &'view IndicatorCalculator<'bars>,
+        current_index: usize,
+    ) -> Self {
         Self {
             calculator,
             current_index,
