@@ -9,6 +9,14 @@ use crate::indicators::{
     volume::{Mfi, Obv, Vwap},
 };
 
+/// MACD 多序列输出中的具体序列。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacdLine {
+    Dif,
+    Dea,
+    Histogram,
+}
+
 /// 当前 K 线可见的指标数据视图。
 ///
 /// 通过 `bars_ago` 读取当前或历史位置；不能读取当前索引之后的数据。
