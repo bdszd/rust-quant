@@ -168,6 +168,19 @@ mod tests {
     }
 
     #[test]
+    fn ema_cross_runs_through_batch_indicator_backtest() {
+        let bars = crossover_bars();
+        let mut strategy = EmaCrossStrategy::new(2, 3);
+
+        let result =
+            run_with_indicators(&bars, &mut strategy, &test_config()).unwrap();
+
+        assert_eq!(result.history.len(), bars.len());
+        assert_eq!(result.initial_cash, test_config().initial_cash);
+        assert!(result.final_equity.is_finite());
+    }
+
+    #[test]
     fn zero_commission_preserves_the_original_result() {
         let bars = crossover_bars();
         let mut strategy = SmaCrossStrategy::new(2, 3);
