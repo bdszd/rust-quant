@@ -34,6 +34,26 @@ impl<'view, 'bars> IndicatorView<'view, 'bars> {
         self.current_index
     }
 
+    /// 读取 MACD 的 DIF、DEA 或 Histogram 在当前/历史位置的值。
+    ///
+    /// `bars_ago = 0` 表示当前 K 线，`bars_ago = 1` 表示上一根 K 线。
+    /// 超出历史范围、未缓存请求或请求类型不匹配时返回 None。
+    pub fn macd_value(
+        &self,
+        request: &IndicatorRequest,
+        line: MacdLine,
+        bars_ago: usize,
+    ) -> Option<f64> {
+        let index = self.current_index.checked_sub(bars_ago)?;
+        let output = self.calculator.get_cached(request)?.as_macd()?;
+        let series = match line {
+            MacdLine::Dif => &output.dif,
+            MacdLine::Dea => &output.dea,
+            MacdLine::Histogram => &output.histogram,
+        };
+        series.get(index)
+    }
+
     /// 读取单序列指标在当前或历史位置的值。
     ///
     /// `bars_ago = 0` 表示当前 K 线，`bars_ago = 1` 表示上一根 K 线。
