@@ -20,7 +20,7 @@ pub use portfolio::{
 };
 pub use strategy::{
     BuyAndHoldStrategy, FixedWeightStrategy, IndicatorStrategy, PortfolioStrategy, Signal,
-    EmaCrossStrategy, SmaCrossStrategy, Strategy,
+    EmaCrossStrategy, MacdCrossStrategy, SmaCrossStrategy, Strategy,
     TargetWeight,
 };
 
