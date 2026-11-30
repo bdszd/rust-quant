@@ -1,3 +1,4 @@
+pub mod calculator;
 pub mod core;
 
 pub mod momentum;
@@ -10,6 +11,9 @@ pub mod volume;
 // 暂时保留旧版 SMA，保证现有策略兼容。
 pub mod sma;
 
-pub use core::{Indicator, IndicatorError, IndicatorSeries};
+pub use calculator::IndicatorCalculator;
+pub use core::{
+    Indicator, IndicatorError, IndicatorOutput, IndicatorRequest, IndicatorSeries,
+};
 
 pub use sma::sma;
