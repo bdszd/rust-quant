@@ -148,7 +148,22 @@ mod tests {
             run_with_indicators(&bars, &mut batch_strategy, &test_config()).unwrap();
 
         assert_eq!(batch_result.trades, legacy_result.trades);
-        assert_eq!(batch_result.history, legacy_result.history);
+        assert_eq!(batch_result.history.len(), legacy_result.history.len());
+
+        for (batch, legacy) in batch_result.history.iter().zip(&legacy_result.history) {
+            assert_eq!(batch.date, legacy.date);
+            assert_eq!(batch.cash, legacy.cash);
+            assert_eq!(batch.position, legacy.position);
+            assert_eq!(batch.close, legacy.close);
+            assert_eq!(batch.market_value, legacy.market_value);
+            assert_eq!(batch.average_cost, legacy.average_cost);
+            assert_eq!(batch.unrealized_pnl, legacy.unrealized_pnl);
+            assert_eq!(batch.realized_pnl, legacy.realized_pnl);
+            assert_eq!(batch.equity, legacy.equity);
+            assert_eq!(batch.daily_return, legacy.daily_return);
+            assert_eq!(batch.drawdown, legacy.drawdown);
+        }
+
         assert_eq!(batch_result.final_equity, legacy_result.final_equity);
     }
 
