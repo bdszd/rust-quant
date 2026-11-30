@@ -1,7 +1,11 @@
 pub mod baseline;
+pub mod mean_reversion;
+pub mod momentum;
 pub mod core;
 pub mod portfolio;
 pub mod trend;
+pub mod volatility;
+pub mod volume;
 
 mod buy_and_hold;
 mod sma_cross;
