@@ -1,0 +1,231 @@
+use std::collections::HashMap;
+
+use crate::data::Bar;
+use crate::indicators::{
+    core::{Indicator, IndicatorError, IndicatorOutput, IndicatorRequest},
+    momentum::Rsi,
+    trend::{Ema, Macd, Sma},
+    volatility::{Atr, BollingerBands},
+    volume::{Mfi, Obv, Vwap},
+};
+
+/// 绑定到一份不可变行情切片的批量指标计算器。
+///
+/// 缓存只属于当前计算器实例：
+/// - 同一实例中，相同请求只计算一次。
+/// - 不同实例拥有独立缓存，不会跨回测或数据集共享结果。
+/// - 行情通过不可变借用绑定，计算器存活期间输入数据不能被修改。
+pub struct IndicatorCalculator<'a> {
+    bars: &'a [Bar],
+    cache: HashMap<IndicatorRequest, IndicatorOutput>,
+}
+
+impl<'a> IndicatorCalculator<'a> {
+    pub fn new(bars: &'a [Bar]) -> Self {
+        Self {
+            bars,
+            cache: HashMap::new(),
+        }
+    }
+
+    /// 计算指标；若当前数据上下文中已有相同请求，则直接返回缓存结果。
+    ///
+    /// 返回引用由计算器持有。调用方不需要复制整条指标序列。
+    pub fn calculate(
+        &mut self,
+        request: IndicatorRequest,
+    ) -> Result<&IndicatorOutput, IndicatorError> {
+        if !self.cache.contains_key(&request) {
+            let output = self.calculate_uncached(request)?;
+            self.cache.insert(request, output);
+        }
+
+        // 刚刚插入或之前已经存在，因此此处必然能够取到。
+        Ok(self.cache.get(&request).expect("指标结果已写入缓存"))
+    }
+
+    /// 当前计算器已经缓存的不同指标请求数量。
+    pub fn cached_count(&self) -> usize {
+        self.cache.len()
+    }
+
+    /// 清空当前行情上下文中的指标缓存。
+    pub fn clear_cache(&mut self) {
+        self.cache.clear();
+    }
+
+    fn calculate_uncached(
+        &self,
+        request: IndicatorRequest,
+    ) -> Result<IndicatorOutput, IndicatorError> {
+        let output = match request {
+            IndicatorRequest::Sma { window } => {
+                IndicatorOutput::Series(Sma::new(window).calculate(self.bars)?)
+            }
+            IndicatorRequest::Ema { window } => {
+                IndicatorOutput::Series(Ema::new(window).calculate(self.bars)?)
+            }
+            IndicatorRequest::Macd {
+                fast_period,
+                slow_period,
+                signal_period,
+            } => IndicatorOutput::Macd(
+                Macd::new(fast_period, slow_period, signal_period).calculate(self.bars)?,
+            ),
+            IndicatorRequest::Rsi { period } => {
+                IndicatorOutput::Series(Rsi::new(period).calculate(self.bars)?)
+            }
+            IndicatorRequest::Atr { period } => {
+                IndicatorOutput::Series(Atr::new(period).calculate(self.bars)?)
+            }
+            IndicatorRequest::Bollinger { window, multiplier } => {
+                IndicatorOutput::Bollinger(
+                    BollingerBands::new(window, multiplier).calculate(self.bars)?,
+                )
+            }
+            IndicatorRequest::Vwap => {
+                IndicatorOutput::Series(Vwap.calculate(self.bars)?)
+            }
+            IndicatorRequest::Obv => {
+                IndicatorOutput::Series(Obv.calculate(self.bars)?)
+            }
+            IndicatorRequest::Mfi { period } => {
+                IndicatorOutput::Series(Mfi::new(period).calculate(self.bars)?)
+            }
+        };
+
+        Ok(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_bar(close: f64) -> Bar {
+        Bar {
+            symbol: "000001.SZ".to_string(),
+            date: "2024-01-01".to_string(),
+            open: close,
+            high: close + 1.0,
+            low: close - 1.0,
+            close,
+            volume: 1000.0,
+            amount: None,
+        }
+    }
+
+    #[test]
+    fn calculates_all_supported_indicator_output_kinds() {
+        let bars = vec![
+            make_bar(10.0),
+            make_bar(11.0),
+            make_bar(12.0),
+            make_bar(13.0),
+            make_bar(14.0),
+        ];
+        let mut calculator = IndicatorCalculator::new(&bars);
+
+        assert!(matches!(
+            calculator.calculate(IndicatorRequest::Sma { window: 2 }).unwrap(),
+            IndicatorOutput::Series(_)
+        ));
+        assert!(matches!(
+            calculator.calculate(IndicatorRequest::Macd {
+                fast_period: 2,
+                slow_period: 3,
+                signal_period: 2,
+            }).unwrap(),
+            IndicatorOutput::Macd(_)
+        ));
+        assert!(matches!(
+            calculator.calculate(IndicatorRequest::Bollinger {
+                window: 3,
+                multiplier: 2.0,
+            }).unwrap(),
+            IndicatorOutput::Bollinger(_)
+        ));
+    }
+
+    #[test]
+    fn reuses_cached_result_for_identical_request() {
+        let bars = vec![make_bar(10.0), make_bar(11.0), make_bar(12.0)];
+        let mut calculator = IndicatorCalculator::new(&bars);
+        let request = IndicatorRequest::Sma { window: 2 };
+
+        let first = calculator.calculate(request).unwrap() as *const IndicatorOutput;
+        let second = calculator.calculate(request).unwrap() as *const IndicatorOutput;
+
+        assert_eq!(first, second);
+        assert_eq!(calculator.cached_count(), 1);
+    }
+
+    #[test]
+    fn keeps_different_parameters_in_separate_cache_entries() {
+        let bars = vec![make_bar(10.0), make_bar(11.0), make_bar(12.0)];
+        let mut calculator = IndicatorCalculator::new(&bars);
+
+        calculator.calculate(IndicatorRequest::Sma { window: 2 }).unwrap();
+        calculator.calculate(IndicatorRequest::Sma { window: 3 }).unwrap();
+        calculator.calculate(IndicatorRequest::Bollinger {
+            window: 2,
+            multiplier: 2.0,
+        }).unwrap();
+        calculator.calculate(IndicatorRequest::Bollinger {
+            window: 2,
+            multiplier: 3.0,
+        }).unwrap();
+
+        assert_eq!(calculator.cached_count(), 4);
+    }
+
+    #[test]
+    fn does_not_share_cache_between_data_contexts() {
+        let first_bars = vec![make_bar(10.0), make_bar(10.0)];
+        let second_bars = vec![make_bar(20.0), make_bar(20.0)];
+        let request = IndicatorRequest::Sma { window: 2 };
+
+        let mut first_calculator = IndicatorCalculator::new(&first_bars);
+        let mut second_calculator = IndicatorCalculator::new(&second_bars);
+
+        let first_value = first_calculator
+            .calculate(request)
+            .unwrap()
+            .as_series()
+            .unwrap()
+            .get(1);
+        let second_value = second_calculator
+            .calculate(request)
+            .unwrap()
+            .as_series()
+            .unwrap()
+            .get(1);
+
+        assert_eq!(first_value, Some(10.0));
+        assert_eq!(second_value, Some(20.0));
+    }
+
+    #[test]
+    fn does_not_cache_failed_calculations() {
+        let bars = vec![make_bar(10.0)];
+        let mut calculator = IndicatorCalculator::new(&bars);
+
+        assert!(calculator
+            .calculate(IndicatorRequest::Sma { window: 0 })
+            .is_err());
+        assert_eq!(calculator.cached_count(), 0);
+    }
+
+    #[test]
+    fn clears_cache_without_changing_input_data() {
+        let bars = vec![make_bar(10.0), make_bar(11.0)];
+        let mut calculator = IndicatorCalculator::new(&bars);
+
+        calculator.calculate(IndicatorRequest::Sma { window: 2 }).unwrap();
+        assert_eq!(calculator.cached_count(), 1);
+
+        calculator.clear_cache();
+
+        assert_eq!(calculator.cached_count(), 0);
+    }
+}
