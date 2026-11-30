@@ -9,6 +9,45 @@ use crate::indicators::{
     volume::{Mfi, Obv, Vwap},
 };
 
+/// 当前 K 线可见的指标数据视图。
+///
+/// 通过 `bars_ago` 读取当前或历史位置；不能读取当前索引之后的数据。
+/// 该视图只在策略回调期间借用计算器，不拥有或复制指标序列。
+pub struct IndicatorView<'a> {
+    calculator: &'a IndicatorCalculator<'a>,
+    current_index: usize,
+}
+
+impl<'a> IndicatorView<'a> {
+    fn new(calculator: &'a IndicatorCalculator<'a>, current_index: usize) -> Self {
+        Self {
+            calculator,
+            current_index,
+        }
+    }
+
+    /// 当前策略回调对应的行情索引。
+    pub fn current_index(&self) -> usize {
+        self.current_index
+    }
+
+    /// 读取单序列指标在当前或历史位置的值。
+    ///
+    /// `bars_ago = 0` 表示当前 K 线，`bars_ago = 1` 表示上一根 K 线。
+    /// 超出历史范围、未缓存请求或指标类型不匹配时返回 None。
+    pub fn series_value(
+        &self,
+        request: &IndicatorRequest,
+        bars_ago: usize,
+    ) -> Option<f64> {
+        let index = self.current_index.checked_sub(bars_ago)?;
+        self.calculator
+            .get_cached(request)?
+            .as_series()?
+            .get(index)
+    }
+}
+
 /// 绑定到一份不可变行情切片的批量指标计算器。
 ///
 /// 缓存只属于当前计算器实例：
