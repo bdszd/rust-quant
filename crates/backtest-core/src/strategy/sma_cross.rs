@@ -1,7 +1,7 @@
 use super::{IndicatorStrategy, Signal, Strategy};
 use crate::data::Bar;
 use crate::indicators::{
-    core::{IndicatorOutput, IndicatorRequest},
+    core::IndicatorRequest,
     sma,
     IndicatorView,
 };
@@ -72,7 +72,7 @@ impl IndicatorStrategy for SmaCrossStrategy {
     fn on_bar_with_indicators(
         &mut self,
         _bar: &Bar,
-        index: usize,
+        _index: usize,
         indicators: &IndicatorView<'_, '_>,
     ) -> Signal {
         let short_request = IndicatorRequest::Sma {
