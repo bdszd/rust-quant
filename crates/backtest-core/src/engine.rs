@@ -89,7 +89,8 @@ pub fn run_with_indicators<S: IndicatorStrategy + ?Sized>(
     }
 
     Ok(run_with_signal_generator(bars, config, |bar, index| {
-        strategy.on_bar_with_indicators(bar, index, &indicators)
+        let view = crate::indicators::IndicatorView::new(&indicators, index);
+        strategy.on_bar_with_indicators(bar, index, &view)
     }))
 }
 
