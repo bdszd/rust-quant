@@ -41,73 +41,75 @@ fn calculate_atr(bars: &[Bar], period: usize) -> Result<Vec<Option<f64>>, Indica
 
     let mut values = vec![None; bars.len()];
 
-    // 至少需要 period + 1 根 K 线：
-    // 第一根提供前一日收盘价，后面 period 根提供 TR。
-    if bars.len() < period + 1 {
+    // 至少需要 period + 1 根 K 线。
+    // 使用 <= 避免 period + 1 发生整数溢出。
+    if bars.len() <= period {
         validate_bars(bars)?;
         return Ok(values);
     }
 
     validate_bars(bars)?;
 
-    // tr_values[0] 不存在，因为第一根 K 线没有前一日收盘价。
-    let mut tr_values = vec![None; bars.len()];
-
-    for index in 1..bars.len() {
-        let current = &bars[index];
-        let previous = &bars[index - 1];
-
-        let high_low = current.high - current.low;
-        let high_previous_close = (current.high - previous.close).abs();
-        let low_previous_close = (current.low - previous.close).abs();
-
-        let true_range = high_low.max(high_previous_close).max(low_previous_close);
-
-        if !true_range.is_finite() {
-            return Err(IndicatorError::NonFiniteOutput { index });
-        }
-
-        tr_values[index] = Some(true_range);
-    }
-
-    // 使用前 period 个 TR 的算术平均值初始化 ATR。
+    // 计算前 period 个 TR 的增量平均值。
     //
-    // TR 的索引范围是 1..=period。
-    let mut initial_sum = 0.0;
+    // 不直接累加 TR，避免多个较大有限数值相加时溢出。
+    let mut initial_atr = 0.0;
 
-    for (index, true_range) in tr_values.iter().enumerate().take(period + 1).skip(1) {
-        let true_range = (*true_range).expect("该位置应该已经计算出 TR");
-        initial_sum += true_range;
+    for index in 1..=period {
+        let true_range = calculate_true_range(bars, index)?;
 
-        if !initial_sum.is_finite() {
+        let count = index as f64;
+        initial_atr += (true_range - initial_atr) / count;
+
+        if !initial_atr.is_finite() {
             return Err(IndicatorError::NonFiniteOutput { index });
         }
-    }
-
-    let mut previous_atr = initial_sum / period as f64;
-
-    if !previous_atr.is_finite() {
-        return Err(IndicatorError::NonFiniteOutput { index: period });
     }
 
     // 第一个有效 ATR 位于索引 period。
+    let mut previous_atr = initial_atr;
     values[period] = Some(previous_atr);
 
     // 后续使用 Wilder smoothing。
-    for index in (period + 1)..bars.len() {
-        let true_range = tr_values[index].expect("该位置应该已经计算出 TR");
+    //
+    // 等价于：
+    // (previous_atr * (period - 1) + true_range) / period
+    //
+    // 改用增量形式，避免中间乘法和加法溢出。
+    let period_f64 = period as f64;
 
-        let current_atr = (previous_atr * (period - 1) as f64 + true_range) / period as f64;
+    for (index, value) in values.iter_mut().enumerate().skip(period + 1) {
+        let true_range = calculate_true_range(bars, index)?;
+
+        let current_atr = previous_atr + (true_range - previous_atr) / period_f64;
 
         if !current_atr.is_finite() {
             return Err(IndicatorError::NonFiniteOutput { index });
         }
 
-        values[index] = Some(current_atr);
+        *value = Some(current_atr);
         previous_atr = current_atr;
     }
 
     Ok(values)
+}
+
+/// 计算指定位置的 True Range。
+fn calculate_true_range(bars: &[Bar], index: usize) -> Result<f64, IndicatorError> {
+    let current = &bars[index];
+    let previous = &bars[index - 1];
+
+    let high_low = current.high - current.low;
+    let high_previous_close = (current.high - previous.close).abs();
+    let low_previous_close = (current.low - previous.close).abs();
+
+    let true_range = high_low.max(high_previous_close).max(low_previous_close);
+
+    if !true_range.is_finite() {
+        return Err(IndicatorError::NonFiniteOutput { index });
+    }
+
+    Ok(true_range)
 }
 
 /// 检查计算 ATR 所需的 K 线数据。
@@ -230,6 +232,44 @@ mod tests {
         let result = atr.calculate(&[]);
 
         assert_eq!(result, Err(IndicatorError::InvalidPeriod { period: 0 }));
+    }
+
+    #[test]
+    fn handles_maximum_period_without_integer_overflow() {
+        let atr = Atr::new(usize::MAX);
+        let result = atr.calculate(&[]).unwrap();
+
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn avoids_overflow_when_calculating_initial_average() {
+        let bars = vec![
+            make_bar(1.0e308, 0.0, 1.0e308),
+            make_bar(1.0e308, 0.0, 1.0e308),
+            make_bar(1.0e308, 0.0, 1.0e308),
+        ];
+
+        let atr = Atr::new(2);
+        let result = atr.calculate(&bars).unwrap();
+
+        assert_eq!(result.get(2), Some(1.0e308));
+    }
+
+    #[test]
+    fn avoids_overflow_during_wilder_smoothing() {
+        let bars = vec![
+            make_bar(1.0e308, 0.0, 1.0e308),
+            make_bar(1.0e308, 0.0, 1.0e308),
+            make_bar(1.0e308, 0.0, 1.0e308),
+            make_bar(1.0e308, 0.0, 1.0e308),
+        ];
+
+        let atr = Atr::new(2);
+        let result = atr.calculate(&bars).unwrap();
+
+        assert_eq!(result.get(2), Some(1.0e308));
+        assert_eq!(result.get(3), Some(1.0e308));
     }
 
     #[test]

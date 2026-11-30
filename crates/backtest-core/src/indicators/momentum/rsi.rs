@@ -1,5 +1,4 @@
 use crate::data::Bar;
-
 use crate::indicators::core::{Indicator, IndicatorError, IndicatorSeries};
 
 /// 相对强弱指标（Relative Strength Index）。
@@ -113,7 +112,6 @@ fn calculate_rsi(prices: &[f64], period: usize) -> Result<Vec<Option<f64>>, Indi
         let loss = (-change).max(0.0);
 
         average_gain = (average_gain * (divisor - 1.0) + gain) / divisor;
-
         average_loss = (average_loss * (divisor - 1.0) + loss) / divisor;
 
         if !average_gain.is_finite() || !average_loss.is_finite() {
@@ -143,9 +141,8 @@ fn calculate_rsi_value(average_gain: f64, average_loss: f64) -> f64 {
         return 0.0;
     }
 
-    let rs = average_gain / average_loss;
-
-    100.0 - 100.0 / (1.0 + rs)
+    // 使用等价公式，避免先计算 gain / loss 导致比值溢出。
+    100.0 * (average_gain / (average_gain + average_loss))
 }
 
 #[cfg(test)]
@@ -222,5 +219,23 @@ mod tests {
         let result = calculate_rsi(&prices, 2);
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn returns_error_when_price_change_overflows() {
+        let prices = [f64::MAX, -f64::MAX];
+
+        let result = calculate_rsi(&prices, 1);
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn supports_negative_prices() {
+        let prices = [-10.0, -9.0, -8.0, -7.0];
+
+        let values = calculate_rsi(&prices, 3).unwrap();
+
+        assert_eq!(values[3], Some(100.0));
     }
 }

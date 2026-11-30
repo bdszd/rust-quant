@@ -91,54 +91,60 @@ fn calculate_bollinger(
 
     // 从第一个完整窗口开始计算。
     for index in (window - 1)..prices.len() {
-        let start = index + 1 - window;
+        let start = index - (window - 1);
         let window_prices = &prices[start..=index];
 
-        // 第一步：计算窗口内的平均价格。
-        let sum: f64 = window_prices.iter().sum();
-
-        if !sum.is_finite() {
-            return Err(IndicatorError::NonFiniteOutput { index });
-        }
-
-        let mean = sum / window as f64;
-
-        if !mean.is_finite() {
-            return Err(IndicatorError::NonFiniteOutput { index });
-        }
-
-        // 第二步：计算每个价格与平均价格的差值平方。
-        let squared_deviations: Vec<f64> = window_prices
+        // 使用窗口内最大绝对值作为缩放因子。
+        // 缩放后所有价格都位于 [-1, 1]，避免直接计算大数之和及平方。
+        let scale = window_prices
             .iter()
-            .map(|price| {
-                let difference = price - mean;
-                difference * difference
-            })
-            .collect();
+            .map(|price| price.abs())
+            .fold(0.0_f64, f64::max);
 
-        // 第三步：计算总体方差。
-        let variance_sum: f64 = squared_deviations.iter().sum();
+        // 所有价格都是 0 时，三条线都为 0。
+        if scale == 0.0 {
+            middle[index] = Some(0.0);
+            upper[index] = Some(0.0);
+            lower[index] = Some(0.0);
+            continue;
+        }
 
-        if !variance_sum.is_finite() {
+        // 在缩放后的数据上使用 Welford 算法计算均值和总体方差。
+        let mut mean = 0.0;
+        let mut squared_deviation_sum = 0.0;
+
+        for (offset, price) in window_prices.iter().enumerate() {
+            let normalized_price = price / scale;
+            let count = (offset + 1) as f64;
+
+            let delta = normalized_price - mean;
+            mean += delta / count;
+
+            let delta_after_update = normalized_price - mean;
+            squared_deviation_sum += delta * delta_after_update;
+        }
+
+        let variance = squared_deviation_sum / window as f64;
+
+        if !mean.is_finite()
+            || !squared_deviation_sum.is_finite()
+            || !variance.is_finite()
+            || variance < 0.0
+        {
             return Err(IndicatorError::NonFiniteOutput { index });
         }
 
-        let variance = variance_sum / window as f64;
+        // 恢复原始价格尺度。
+        let mean = mean * scale;
+        let standard_deviation = variance.sqrt() * scale;
 
-        if !variance.is_finite() || variance < 0.0 {
-            return Err(IndicatorError::NonFiniteOutput { index });
-        }
-
-        // 第四步：标准差。
-        let standard_deviation = variance.sqrt();
-
-        // 第五步：计算上下轨。
+        // 计算上下轨。
         let band_width = multiplier * standard_deviation;
-
         let upper_value = mean + band_width;
         let lower_value = mean - band_width;
 
-        if !standard_deviation.is_finite()
+        if !mean.is_finite()
+            || !standard_deviation.is_finite()
             || !band_width.is_finite()
             || !upper_value.is_finite()
             || !lower_value.is_finite()
@@ -271,5 +277,65 @@ mod tests {
         assert_eq!(result.middle.get(2), Some(10.0));
         assert_eq!(result.upper.get(2), Some(10.0));
         assert_eq!(result.lower.get(2), Some(10.0));
+    }
+
+    #[test]
+    fn handles_large_finite_prices_during_calculation() {
+        let bars = vec![
+            make_bar("20240101", 8e307, 8e307, 8e307, 8e307),
+            make_bar("20240102", 9e307, 9e307, 9e307, 9e307),
+            make_bar("20240103", 1e308, 1e308, 1e308, 1e308),
+        ];
+
+        let indicator = BollingerBands::new(3, 2.0);
+        let result = indicator.calculate(&bars).unwrap();
+
+        let middle = result.middle.get(2).unwrap();
+        let upper = result.upper.get(2).unwrap();
+        let lower = result.lower.get(2).unwrap();
+
+        assert!(middle.is_finite());
+        assert!(upper.is_finite());
+        assert!(lower.is_finite());
+        assert!((middle / 1e308 - 0.9).abs() < 1e-10);
+        assert!(upper > middle);
+        assert!(lower < middle);
+    }
+
+    #[test]
+    fn handles_mixed_extreme_prices_without_intermediate_overflow() {
+        let bars = vec![
+            make_bar("20240101", -1e308, -1e308, -1e308, -1e308),
+            make_bar("20240102", 1e308, 1e308, 1e308, 1e308),
+        ];
+
+        let indicator = BollingerBands::new(2, 0.5);
+        let result = indicator.calculate(&bars).unwrap();
+
+        let middle = result.middle.get(1).unwrap();
+        let upper = result.upper.get(1).unwrap();
+        let lower = result.lower.get(1).unwrap();
+
+        assert!(middle.abs() < 1e-10);
+        assert!(upper.is_finite());
+        assert!(lower.is_finite());
+        assert!((upper - 5e307).abs() / 5e307 < 1e-10);
+        assert!((lower + 5e307).abs() / 5e307 < 1e-10);
+    }
+
+    #[test]
+    fn returns_error_when_final_band_overflows() {
+        let bars = vec![
+            make_bar("20240101", -1e308, -1e308, -1e308, -1e308),
+            make_bar("20240102", 1e308, 1e308, 1e308, 1e308),
+        ];
+
+        let indicator = BollingerBands::new(2, 2.0);
+        let result = indicator.calculate(&bars);
+
+        assert!(matches!(
+            result,
+            Err(IndicatorError::NonFiniteOutput { index: 1 })
+        ));
     }
 }

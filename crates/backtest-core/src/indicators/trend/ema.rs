@@ -1,5 +1,4 @@
 use crate::data::Bar;
-
 use crate::indicators::core::{Indicator, IndicatorError, IndicatorSeries};
 
 /// 指数移动平均线（Exponential Moving Average）。
@@ -62,21 +61,28 @@ pub(super) fn calculate_ema(
 
     let alpha = 2.0 / (window as f64 + 1.0);
 
-    let initial_sum: f64 = prices[..window].iter().sum();
+    // 使用增量加权平均初始化 SMA。
+    //
+    // 避免直接累加所有价格，降低中间值溢出的风险。
+    let mut previous_ema = prices[0];
 
-    if !initial_sum.is_finite() {
-        return Err(IndicatorError::NonFiniteOutput { index: window - 1 });
+    for (index, price) in prices.iter().enumerate().take(window).skip(1) {
+        let count = (index + 1) as f64;
+        let previous_weight = (count - 1.0) / count;
+        let current_weight = 1.0 / count;
+
+        previous_ema = previous_ema * previous_weight + price * current_weight;
+
+        if !previous_ema.is_finite() {
+            return Err(IndicatorError::NonFiniteOutput { index });
+        }
     }
 
-    let mut previous_ema = initial_sum / window as f64;
-
-    if !previous_ema.is_finite() {
-        return Err(IndicatorError::NonFiniteOutput { index: window - 1 });
-    }
-
+    // 第一个有效 EMA 位于索引 window - 1。
     values[window - 1] = Some(previous_ema);
 
-    for index in window..prices.len() {
+    // 后续使用 EMA 递推公式。
+    for (index, value) in values.iter_mut().enumerate().skip(window) {
         let current_price = prices[index];
 
         let current_ema = alpha * current_price + (1.0 - alpha) * previous_ema;
@@ -85,7 +91,7 @@ pub(super) fn calculate_ema(
             return Err(IndicatorError::NonFiniteOutput { index });
         }
 
-        values[index] = Some(current_ema);
+        *value = Some(current_ema);
         previous_ema = current_ema;
     }
 
@@ -131,5 +137,26 @@ mod tests {
         let result = calculate_ema(&prices, 2);
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn handles_large_finite_prices_during_initialization() {
+        let prices = [1.0e308, 1.0e308];
+
+        let values = calculate_ema(&prices, 2).unwrap();
+
+        assert_eq!(values[0], None);
+        assert_eq!(values[1], Some(1.0e308));
+    }
+
+    #[test]
+    fn supports_negative_prices() {
+        let prices = [-10.0, -12.0, -14.0];
+
+        let values = calculate_ema(&prices, 2).unwrap();
+
+        assert_eq!(values[0], None);
+        assert_eq!(values[1], Some(-11.0));
+        assert_eq!(values[2], Some(-13.0));
     }
 }
