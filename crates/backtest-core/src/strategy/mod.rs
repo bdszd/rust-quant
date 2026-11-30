@@ -28,7 +28,7 @@ pub trait IndicatorStrategy {
         &mut self,
         bar: &Bar,
         index: usize,
-        indicators: &crate::indicators::IndicatorCalculator<'_>,
+        indicators: &crate::indicators::IndicatorView<'_, '_>,
     ) -> Signal;
 }
 
