@@ -181,6 +181,35 @@ mod tests {
     }
 
     #[test]
+    fn macd_cross_runs_through_batch_indicator_backtest() {
+        let bars = (0..80)
+            .map(|index| {
+                let close = if index < 30 {
+                    30.0 - index as f64 * 0.4
+                } else if index < 55 {
+                    18.0 + (index - 30) as f64 * 0.7
+                } else {
+                    35.5 - (index - 55) as f64 * 0.6
+                };
+                make_bar(
+                    &format!("2025-{:02}-{:02}", 1 + index / 28, 1 + index % 28),
+                    close,
+                    close,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let mut strategy = MacdCrossStrategy::new(3, 8, 4);
+        let result =
+            run_with_indicators(&bars, &mut strategy, &test_config()).unwrap();
+
+        assert_eq!(result.history.len(), bars.len());
+        assert_eq!(result.initial_cash, test_config().initial_cash);
+        assert!(result.final_equity.is_finite());
+        assert!(result.trades.iter().all(|trade| trade.quantity > 0));
+    }
+
+    #[test]
     fn zero_commission_preserves_the_original_result() {
         let bars = crossover_bars();
         let mut strategy = SmaCrossStrategy::new(2, 3);
