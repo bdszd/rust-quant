@@ -11,7 +11,7 @@ pub mod volume;
 // 暂时保留旧版 SMA，保证现有策略兼容。
 pub mod sma;
 
-pub use calculator::IndicatorCalculator;
+pub use calculator::{IndicatorCalculator, IndicatorView};
 pub use core::{
     Indicator, IndicatorError, IndicatorOutput, IndicatorRequest, IndicatorSeries,
 };
