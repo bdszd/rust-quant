@@ -3,7 +3,7 @@ use crate::data::Bar;
 use crate::indicators::{
     core::{IndicatorOutput, IndicatorRequest},
     sma,
-    IndicatorCalculator,
+    IndicatorView,
 };
 
 pub struct SmaCrossStrategy {
@@ -73,39 +73,20 @@ impl IndicatorStrategy for SmaCrossStrategy {
         &mut self,
         _bar: &Bar,
         index: usize,
-        indicators: &IndicatorCalculator<'_>,
+        indicators: &IndicatorView<'_, '_>,
     ) -> Signal {
-        if index == 0 {
-            return Signal::Hold;
-        }
-
-        let short_series = indicators
-            .get_cached(&IndicatorRequest::Sma {
-                window: self.short_window,
-            })
-            .and_then(|output| match output {
-                IndicatorOutput::Series(series) => Some(series),
-                IndicatorOutput::Macd(_) | IndicatorOutput::Bollinger(_) => None,
-            });
-
-        let long_series = indicators
-            .get_cached(&IndicatorRequest::Sma {
-                window: self.long_window,
-            })
-            .and_then(|output| match output {
-                IndicatorOutput::Series(series) => Some(series),
-                IndicatorOutput::Macd(_) | IndicatorOutput::Bollinger(_) => None,
-            });
-
-        let (Some(short_series), Some(long_series)) = (short_series, long_series) else {
-            return Signal::Hold;
+        let short_request = IndicatorRequest::Sma {
+            window: self.short_window,
+        };
+        let long_request = IndicatorRequest::Sma {
+            window: self.long_window,
         };
 
         let (Some(short_now), Some(long_now), Some(short_prev), Some(long_prev)) = (
-            short_series.get(index),
-            long_series.get(index),
-            short_series.get(index - 1),
-            long_series.get(index - 1),
+            indicators.series_value(&short_request, 0),
+            indicators.series_value(&long_request, 0),
+            indicators.series_value(&short_request, 1),
+            indicators.series_value(&long_request, 1),
         ) else {
             return Signal::Hold;
         };
