@@ -17,6 +17,21 @@ pub trait Strategy {
     fn on_bar(&mut self, bar: &Bar) -> Signal;
 }
 
+/// 批量指标策略。
+///
+/// 回测开始前声明所需指标；引擎完成批量计算后，
+/// 在每根 K 线上通过计算器读取对应索引的结果。
+pub trait IndicatorStrategy {
+    fn indicator_requests(&self) -> Vec<crate::indicators::IndicatorRequest>;
+
+    fn on_bar_with_indicators(
+        &mut self,
+        bar: &Bar,
+        index: usize,
+        indicators: &crate::indicators::IndicatorCalculator<'_>,
+    ) -> Signal;
+}
+
 /// 组合策略：每个交易日收盘后，为一个或多个标的给出目标权重。
 /// 例如 000001.SZ=0.3、600000.SH=0.2，剩余资金保留为现金。
 #[derive(Debug, Clone, PartialEq)]
