@@ -44,6 +44,11 @@ impl<'a> IndicatorCalculator<'a> {
         Ok(self.cache.get(&request).expect("指标结果已写入缓存"))
     }
 
+    /// 读取已经存在的缓存结果，不触发新的计算。
+    pub fn get_cached(&self, request: &IndicatorRequest) -> Option<&IndicatorOutput> {
+        self.cache.get(request)
+    }
+
     /// 当前计算器已经缓存的不同指标请求数量。
     pub fn cached_count(&self) -> usize {
         self.cache.len()
