@@ -52,8 +52,15 @@ impl std::fmt::Display for AccountError {
             Self::InvalidAmount => write!(f, "成交金额或账户计算结果超出有效数值范围"),
             Self::InsufficientCash => write!(f, "账户可用现金不足"),
             Self::PositionNotFound(symbol) => write!(f, "{symbol} 没有持仓"),
-            Self::InsufficientSellableQuantity { symbol, requested, available } => {
-                write!(f, "{symbol} 可卖数量不足：请求 {requested}，可卖 {available}")
+            Self::InsufficientSellableQuantity {
+                symbol,
+                requested,
+                available,
+            } => {
+                write!(
+                    f,
+                    "{symbol} 可卖数量不足：请求 {requested}，可卖 {available}"
+                )
             }
             Self::QuantityOverflow => write!(f, "持仓数量溢出"),
         }
