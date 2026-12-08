@@ -3,9 +3,9 @@
 pub enum AccountError {
     InvalidInitialCash,
     InvalidFill(String),
-    OutOfOrderFillDate { previous: String, current: String },
-    OutOfOrderTradingDay { previous: String, current: String },
-    FillDateMismatch { trading_day: String, fill_date: String },
+    OutOfOrderFillDate {\n        previous: String,\n        current: String,\n    },
+    OutOfOrderTradingDay {\n        previous: String,\n        current: String,\n    },
+    FillDateMismatch {\n        trading_day: String,\n        fill_date: String,\n    },
     InvalidAmount,
     InsufficientCash,
     PositionNotFound(String),
