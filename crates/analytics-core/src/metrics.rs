@@ -125,10 +125,7 @@ pub fn analyze(
     })
 }
 
-fn validate_positive_finite(
-    value: f64,
-    error: AnalysisError,
-) -> Result<(), AnalysisError> {
+fn validate_positive_finite(value: f64, error: AnalysisError) -> Result<(), AnalysisError> {
     if value.is_finite() && value > 0.0 {
         Ok(())
     } else {
