@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Annotated
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,6 +19,7 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
 
     rust_backend_base_url: str = "http://127.0.0.1:8080"
+    rust_backend_timeout_seconds: float = 10.0
 
     llm_base_url: str | None = None
     llm_api_key: SecretStr | None = None
