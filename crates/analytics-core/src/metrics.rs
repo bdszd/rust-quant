@@ -205,9 +205,7 @@ fn validate_trades(trades: &[crate::TradeRecord]) -> Result<(), AnalysisError> {
                 reason: "完整交易必须至少包含一次买入和一次卖出成交",
             });
         }
-        if trade.total_buy_quantity == 0
-            || trade.total_buy_quantity != trade.total_sell_quantity
-        {
+        if trade.total_buy_quantity == 0 || trade.total_buy_quantity != trade.total_sell_quantity {
             return Err(AnalysisError::InvalidTrade {
                 index,
                 reason: "完整交易的累计买入数量必须等于累计卖出数量",
