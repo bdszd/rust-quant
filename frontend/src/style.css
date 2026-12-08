@@ -1003,3 +1003,191 @@ body {
   .app-shell .dataset-create-form { grid-template-columns: 1fr; }
   .app-shell .dataset-create-form > button { width: 100%; }
 }
+
+
+/* Theme switch: light remains the default; dark is an explicit workspace option. */
+.app-shell .theme-toggle { min-width: 88px; }
+.app-shell .line-chart {
+  height: 280px;
+  margin-top: 12px;
+  shape-rendering: geometricPrecision;
+}
+.app-shell .line-chart line {
+  stroke: #d9e0ea;
+  stroke-width: 0.7;
+  stroke-dasharray: 3 4;
+}
+.app-shell .line-chart polyline {
+  stroke: #2962ff;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-shell .chart-labels, .app-shell .chart-dates { color: #66758a; }
+
+.app-shell.theme-dark {
+  color-scheme: dark;
+  color: #dce4ee;
+  background: #0b1118;
+}
+.app-shell.theme-dark .sidebar {
+  color: #dce4ee;
+  background: #111923;
+  border-right-color: #263342;
+}
+.app-shell.theme-dark .brand b,
+.app-shell.theme-dark .topbar h1,
+.app-shell.theme-dark .panel-title h2,
+.app-shell.theme-dark .guidance-panel h2,
+.app-shell.theme-dark .welcome-panel h2,
+.app-shell.theme-dark .report-heading h2,
+.app-shell.theme-dark .quick-stats b,
+.app-shell.theme-dark .dataset-card b,
+.app-shell.theme-dark .dataset-card > strong,
+.app-shell.theme-dark .metric-card > strong,
+.app-shell.theme-dark .empty-state b { color: #e4ebf4; }
+.app-shell.theme-dark .brand small,
+.app-shell.theme-dark .nav-caption,
+.app-shell.theme-dark .topbar p,
+.app-shell.theme-dark .sidebar-bottom small,
+.app-shell.theme-dark .muted-copy,
+.app-shell.theme-dark .guidance-panel > p,
+.app-shell.theme-dark .welcome-panel p,
+.app-shell.theme-dark .field small,
+.app-shell.theme-dark .dataset-hint,
+.app-shell.theme-dark .quick-stats span,
+.app-shell.theme-dark .recent-row small,
+.app-shell.theme-dark .dataset-card small,
+.app-shell.theme-dark .table-sub,
+.app-shell.theme-dark .metric-card > small,
+.app-shell.theme-dark .chart-labels,
+.app-shell.theme-dark .chart-dates,
+.app-shell.theme-dark footer { color: #91a0b3; }
+.app-shell.theme-dark .nav-item { color: #a9b6c7; }
+.app-shell.theme-dark .nav-item:hover { color: #edf3fb; background: #1a2634; }
+.app-shell.theme-dark .nav-item.active {
+  color: #dce8ff;
+  background: #1c2b40;
+  border-color: #314766;
+}
+.app-shell.theme-dark .sidebar-bottom { border-top-color: #263342; }
+.app-shell.theme-dark .main-area { background: #0b1118; }
+.app-shell.theme-dark .user-chip,
+.app-shell.theme-dark .panel,
+.app-shell.theme-dark .metric-card {
+  color: #dce4ee;
+  background: #111a25;
+  border-color: #263547;
+  box-shadow: none;
+}
+.app-shell.theme-dark .user-chip b { color: #e4ebf4; }
+.app-shell.theme-dark .user-chip small { color: #91a0b3; }
+.app-shell.theme-dark .user-avatar,
+.app-shell.theme-dark .dataset-icon,
+.app-shell.theme-dark .metric-top i,
+.app-shell.theme-dark .empty-icon {
+  color: #9dbdff;
+  background: #1b2b42;
+  border-color: #2c405d;
+}
+.app-shell.theme-dark .button-ghost {
+  color: #c4d0df;
+  background: #172230;
+  border-color: #304154;
+}
+.app-shell.theme-dark .button-ghost:hover { background: #202f40; }
+.app-shell.theme-dark .button-primary {
+  color: #fff;
+  background: #315fbd;
+  border-color: #315fbd;
+}
+.app-shell.theme-dark .button-primary:hover:not(:disabled) {
+  background: #3d70d5;
+  border-color: #3d70d5;
+}
+.app-shell.theme-dark .field > span,
+.app-shell.theme-dark .metric-top { color: #b4c0d0; }
+.app-shell.theme-dark .field input,
+.app-shell.theme-dark .field select {
+  color: #e2eaf4;
+  background: #0d151f;
+  border-color: #344457;
+}
+.app-shell.theme-dark .field input::placeholder { color: #68788d; }
+.app-shell.theme-dark .field input:focus,
+.app-shell.theme-dark .field select:focus {
+  border-color: #5d8de8;
+  box-shadow: 0 0 0 3px #5d8de820;
+}
+.app-shell.theme-dark .segmented button,
+.app-shell.theme-dark .strategy-description,
+.app-shell.theme-dark .note-box,
+.app-shell.theme-dark .dataset-create-form {
+  color: #b8c5d5;
+  background: #0e1722;
+  border-color: #2a3a4d;
+}
+.app-shell.theme-dark .segmented button.chosen {
+  color: #dce8ff;
+  background: #1c2b40;
+  border-color: #5276ac;
+}
+.app-shell.theme-dark .welcome-panel {
+  background: linear-gradient(120deg, #16263a, #111a25 78%);
+}
+.app-shell.theme-dark .quick-stats div,
+.app-shell.theme-dark .recent-row,
+.app-shell.theme-dark th,
+.app-shell.theme-dark td { border-color: #263547; }
+.app-shell.theme-dark .recent-row { color: #dce4ee; }
+.app-shell.theme-dark .recent-row:hover,
+.app-shell.theme-dark tbody tr:hover { background: #172230; }
+.app-shell.theme-dark .dataset-card,
+.app-shell.theme-dark .compare-picker label {
+  color: #c2cedd;
+  background: #0e1722;
+  border-color: #2a3a4d;
+}
+.app-shell.theme-dark th {
+  color: #91a0b3;
+  background: #151f2b;
+}
+.app-shell.theme-dark td { color: #c2cedd; }
+.app-shell.theme-dark .history-table thead { background: #151f2b; }
+.app-shell.theme-dark .state-badge { color: #b7c4d5; background: #202c3a; }
+.app-shell.theme-dark .state-badge.succeeded { color: #9ed5b1; background: #1b332a; }
+.app-shell.theme-dark .state-badge.failed { color: #f0aaa3; background: #3a2528; }
+.app-shell.theme-dark .state-badge.running { color: #e8c78e; background: #392f20; }
+.app-shell.theme-dark .state-badge.queued { color: #b3c4dc; background: #202c3a; }
+.app-shell.theme-dark .text-button {
+  color: #b9ceef;
+  background: #172438;
+  border-color: #3a5273;
+}
+.app-shell.theme-dark .positive { color: #62c58b !important; }
+.app-shell.theme-dark .negative { color: #f08078 !important; }
+.app-shell.theme-dark .compare-picker input { accent-color: #5d8de8; }
+.app-shell.theme-dark .line-chart line { stroke: #2b394a; }
+.app-shell.theme-dark .line-chart polyline { stroke: #4c91ff; }
+.app-shell.theme-dark .alert {
+  color: #f0b6ae;
+  background: #342326;
+  border-color: #644044;
+}
+.app-shell.theme-dark .dataset-notice {
+  color: #a9d5b7;
+  background: #182c25;
+  border-color: #2e4c3d;
+}
+@media (max-width: 620px) {
+  .app-shell.theme-dark .sidebar {
+    background: #111923;
+    border-bottom-color: #263342;
+  }
+  .app-shell.theme-dark .nav-item { color: #a9b6c7; }
+  .app-shell.theme-dark .nav-item.active { color: #dce8ff; }
+  .app-shell.theme-dark .sidebar-bottom b { color: #e4ebf4; }
+  .app-shell.theme-dark .sidebar-bottom small { color: #91a0b3; }
+  .app-shell.theme-dark .main-area { background: #0b1118; }
+  .app-shell .line-chart { height: 230px; }
+}
