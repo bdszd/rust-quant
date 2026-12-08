@@ -601,3 +601,107 @@ footer { color: #718076; }
   .sidebar-bottom small { color: #b5c7b8; }
   .main-area { background: #f4f5ef; }
 }
+
+
+/* Final workspace polish: match the landing page and improve readability. */
+.app-shell {
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+  background: #f4f5ef;
+  color: #20352a;
+}
+.app-shell .eyebrow,
+.app-shell .kicker,
+.app-shell .panel-title .kicker {
+  display: none !important;
+}
+.app-shell .topbar {
+  margin-bottom: 24px;
+}
+.app-shell .topbar h1 {
+  margin: 0;
+  color: #172a21;
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.7px;
+}
+.app-shell .panel-title h2,
+.app-shell .guidance-panel h2 {
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+  letter-spacing: -0.35px;
+}
+.app-shell .nav-caption {
+  color: #c3d1c5;
+  font-size: 12px;
+}
+.app-shell .brand small {
+  font-size: 11px;
+  letter-spacing: 0.45px;
+}
+.app-shell .sidebar-bottom small,
+.app-shell .field small,
+.app-shell .dataset-hint,
+.app-shell .muted-copy,
+.app-shell .guidance-panel > p,
+.app-shell .strategy-description,
+.app-shell .note-box,
+.app-shell .empty-state p,
+.app-shell .recent-row small,
+.app-shell .dataset-card small,
+.app-shell .table-sub,
+.app-shell .metric-card > small,
+.app-shell .chart-labels,
+.app-shell .chart-dates,
+.app-shell table th,
+.app-shell table td {
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.app-shell .flow {
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+  font-size: 13px;
+}
+.app-shell .metric-top,
+.app-shell .recent-row b,
+.app-shell .dataset-card b,
+.app-shell .dataset-card > strong,
+.app-shell .field > span {
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+  font-size: 14px;
+}
+.app-shell .nav-item {
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+  font-size: 14px;
+}
+.app-shell .status-dot {
+  background: #91aa7d;
+}
+.app-shell .status-dot.online {
+  background: #b9df91;
+  box-shadow: 0 0 10px #b9df9140;
+}
+.app-shell .state-badge.running {
+  color: #527a43;
+  background: #eaf1e2;
+}
+.app-shell .state-badge.queued {
+  color: #53685a;
+  background: #edf1e9;
+}
+.app-shell .button,
+.app-shell input,
+.app-shell select,
+.app-shell .segmented button {
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+}
+.app-shell .panel,
+.app-shell .metric-card {
+  background: #fbfcf8;
+  border-color: #dce3d8;
+}
+@media (max-width: 620px) {
+  .app-shell .topbar h1 { font-size: 25px; }
+  .app-shell .sidebar-bottom b { font-size: 12px; }
+  .app-shell .nav-item { font-size: 13px; }
+}
