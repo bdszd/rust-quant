@@ -495,7 +495,9 @@ mod tests {
     #[test]
     fn ignores_price_updates_that_overflow_position_market_value() {
         let mut account = Account::new(10_000.0).unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0))
+            .unwrap();
 
         let mut prices = BTreeMap::new();
         prices.insert("AAA".to_string(), f64::MAX);
