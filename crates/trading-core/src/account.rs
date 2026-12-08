@@ -202,7 +202,10 @@ impl Account {
     }
 
     fn apply_sell(&mut self, fill: &Fill, amount: f64) -> Result<(), AccountError> {
-        let mut position = self.positions.get(&fill.symbol).cloned()
+        let mut position = self
+            .positions
+            .get(&fill.symbol)
+            .cloned()
             .ok_or_else(|| AccountError::PositionNotFound(fill.symbol.clone()))?;
         if fill.quantity > position.sellable_quantity {
             return Err(AccountError::InsufficientSellableQuantity {
