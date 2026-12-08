@@ -35,10 +35,19 @@ impl std::fmt::Display for AccountError {
                 write!(f, "成交日期不能倒退：上一笔为 {previous}，当前为 {current}")
             }
             Self::OutOfOrderTradingDay { previous, current } => {
-                write!(f, "交易日不能倒退：上一交易日为 {previous}，当前为 {current}")
+                write!(
+                    f,
+                    "交易日不能倒退：上一交易日为 {previous}，当前为 {current}"
+                )
             }
-            Self::FillDateMismatch { trading_day, fill_date } => {
-                write!(f, "成交日期与当前交易日不一致：当前为 {trading_day}，成交为 {fill_date}")
+            Self::FillDateMismatch {
+                trading_day,
+                fill_date,
+            } => {
+                write!(
+                    f,
+                    "成交日期与当前交易日不一致：当前为 {trading_day}，成交为 {fill_date}"
+                )
             }
             Self::InvalidAmount => write!(f, "成交金额或账户计算结果超出有效数值范围"),
             Self::InsufficientCash => write!(f, "账户可用现金不足"),
