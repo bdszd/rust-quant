@@ -160,7 +160,10 @@ impl Account {
             return Err(AccountError::InvalidAmount);
         }
 
-        let mut trade = self.open_trades.get(&fill.symbol).cloned()
+        let mut trade = self
+            .open_trades
+            .get(&fill.symbol)
+            .cloned()
             .unwrap_or_else(|| OpenTrade {
                 symbol: fill.symbol.clone(),
                 entry_date: fill.date.clone(),
