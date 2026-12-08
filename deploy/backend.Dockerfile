@@ -2,7 +2,7 @@ FROM rust:1.96-bookworm AS builder
 
 WORKDIR /app
 COPY . .
-RUN cargo build --locked --release -p quant-backend --bin quant-backend
+RUN cargo build -j 1 --locked --release -p quant-backend --bin quant-backend
 
 FROM debian:bookworm-slim AS runtime
 

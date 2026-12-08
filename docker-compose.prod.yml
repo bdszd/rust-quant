@@ -1,100 +1,36 @@
-name: rust-quant-prod
-
 services:
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.prod}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.prod}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks:
-      - internal
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
-  rabbitmq:
-    image: rabbitmq:4-management-alpine
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env.prod}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env.prod}
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-    networks:
-      - internal
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-
   backend:
-    build:
-      context: .
-      dockerfile: deploy/backend.Dockerfile
+    image: rust-quant-prod-backend:latest
+    pull_policy: never
+    container_name: rust-quant-prod-backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      AMQP_ADDR: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/%2f
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      AMQP_ADDR: ${AMQP_ADDR:?AMQP_ADDR is required}
       RUST_QUANT_RUN_MIGRATIONS: "false"
       RUST_QUANT_MIGRATE_ONLY: "false"
       RUST_QUANT_WORKER_COUNT: ${RUST_QUANT_WORKER_COUNT:-2}
-      RUST_QUANT_CORS_ALLOWED_ORIGINS: https://${DOMAIN:?Set DOMAIN in .env.prod}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
+      RUST_QUANT_CORS_ALLOWED_ORIGINS: ${RUST_QUANT_CORS_ALLOWED_ORIGINS:?CORS origin is required}
     networks:
-      - internal
-
-  backend-migrate:
-    build:
-      context: .
-      dockerfile: deploy/backend.Dockerfile
-    profiles: ["migrate"]
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      RUST_QUANT_RUN_MIGRATIONS: "true"
-      RUST_QUANT_MIGRATE_ONLY: "true"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - internal
-    restart: "no"
+      - existing
 
   frontend:
-    build:
-      context: .
-      dockerfile: deploy/frontend.Dockerfile
+    image: rust-quant-prod-frontend:latest
+    pull_policy: never
+    container_name: rust-quant-prod-frontend
     restart: unless-stopped
     environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN in .env.prod}
+      DOMAIN: ":80"
     depends_on:
       - backend
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "127.0.0.1:8080:80"
     volumes:
-      - caddy_data:/data
-      - caddy_config:/config
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
     networks:
-      - internal
+      - existing
 
 networks:
-  internal:
-    driver: bridge
-
-volumes:
-  postgres_data:
-  rabbitmq_data:
-  caddy_data:
-  caddy_config:
+  existing:
+    external: true
+    name: rust-quant_default
