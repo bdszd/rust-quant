@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 
 type Dataset = { id: string; name: string; rows: number };
-type StrategyType = "sma_cross" | "buy_and_hold";
+type StrategyType = "sma_cross" | "buy_and_hold" | "rsi_reversal" | "bollinger_reentry" | "atr_breakout" | "roc_momentum" | "kdj_cross" | "donchian_breakout";
 type TaskStatus = "queued" | "running" | "succeeded" | "failed";
 type Snapshot = {
   date: string; cash: number; position: number; close: number; market_value: number;
@@ -74,6 +74,11 @@ export default function App() {
   const [strategy, setStrategy] = useState<StrategyType>("sma_cross");
   const [shortWindow, setShortWindow] = useState("5");
   const [longWindow, setLongWindow] = useState("20");
+  const [period, setPeriod] = useState("14");
+  const [window, setWindow] = useState("20");
+  const [oversold, setOversold] = useState("30");
+  const [overbought, setOverbought] = useState("70");
+  const [multiplier, setMultiplier] = useState("2");
   const [task, setTask] = useState<BacktestTask | null>(null);
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -233,6 +238,14 @@ export default function App() {
       }
     }
 
+    const indicatorPeriod = Number(period), indicatorWindow = Number(window);
+    const lowerThreshold = Number(oversold), upperThreshold = Number(overbought);
+    const indicatorMultiplier = Number(multiplier);
+    if (["rsi_reversal", "atr_breakout", "roc_momentum", "kdj_cross"].includes(strategy) && (!Number.isInteger(indicatorPeriod) || indicatorPeriod < 1)) { setError("指标周期必须是正整数"); return; }
+    if (["bollinger_reentry", "donchian_breakout"].includes(strategy) && (!Number.isInteger(indicatorWindow) || indicatorWindow < 1)) { setError("通道窗口必须是正整数"); return; }
+    if (["rsi_reversal", "kdj_cross"].includes(strategy) && (!Number.isFinite(lowerThreshold) || !Number.isFinite(upperThreshold) || lowerThreshold < 0 || upperThreshold > 100 || lowerThreshold >= upperThreshold)) { setError("超卖阈值和超买阈值必须满足 0 ≤ 超卖 < 超买 ≤ 100"); return; }
+    if (["bollinger_reentry", "atr_breakout"].includes(strategy) && (!Number.isFinite(indicatorMultiplier) || indicatorMultiplier <= 0)) { setError("指标倍数必须是有限的正数"); return; }
+
     setLoading(true); setError(""); setResult(null); setTask(null);
     try {
       const response = await fetch("/api/backtests", {
@@ -244,7 +257,9 @@ export default function App() {
           lot_size: sharesPerLot, stamp_duty_rate: stampDutyRate,
           min_commission: minimumCommission,
           short_window: strategy === "sma_cross" ? Number(shortWindow) : null,
-          long_window: strategy === "sma_cross" ? Number(longWindow) : null
+          long_window: strategy === "sma_cross" ? Number(longWindow) : null,
+          period: indicatorPeriod, window: indicatorWindow,
+          oversold: lowerThreshold, overbought: upperThreshold, multiplier: indicatorMultiplier
         })
       });
       const created: BacktestTask | { error: string } = await response.json();
@@ -370,14 +385,28 @@ export default function App() {
                 </Field>
                 <Field label="交易策略">
                   <select value={strategy} onChange={e => setStrategy(e.target.value as StrategyType)}>
-                    <option value="sma_cross">SMA 双均线交叉</option><option value="buy_and_hold">买入并持有</option>
+                    <option value="sma_cross">SMA 双均线交叉</option>
+                    <option value="buy_and_hold">买入并持有</option>
+                    <option value="rsi_reversal">RSI 超买超卖反转</option>
+                    <option value="bollinger_reentry">布林带回归</option>
+                    <option value="atr_breakout">ATR 波动率突破</option>
+                    <option value="roc_momentum">ROC 动量</option>
+                    <option value="kdj_cross">KDJ 金叉死叉</option>
+                    <option value="donchian_breakout">Donchian 通道突破</option>
                   </select>
                 </Field>
                 {strategy === "sma_cross" && <div className="two-col">
                   <Field label="短周期"><input type="number" min="1" step="1" value={shortWindow} onChange={e => setShortWindow(e.target.value)}/></Field>
                   <Field label="长周期"><input type="number" min="2" step="1" value={longWindow} onChange={e => setLongWindow(e.target.value)}/></Field>
                 </div>}
-                <div className="strategy-description">{strategy === "sma_cross" ? "短期均线上穿长期均线时买入，下穿时卖出。信号在当前交易日收盘后生成，按所选成交模式在下一交易日执行。" : "首次行情产生买入信号，后续持续持有，不主动卖出。"}</div>
+                {( ["rsi_reversal", "atr_breakout", "roc_momentum", "kdj_cross"].includes(strategy)) && <Field label="指标周期"><input type="number" min="1" step="1" value={period} onChange={e => setPeriod(e.target.value)}/></Field>}
+                {(["bollinger_reentry", "donchian_breakout"].includes(strategy)) && <Field label="通道窗口"><input type="number" min="1" step="1" value={window} onChange={e => setWindow(e.target.value)}/></Field>}
+                {(["rsi_reversal", "kdj_cross"].includes(strategy)) && <div className="two-col">
+                  <Field label="超卖阈值"><input type="number" min="0" max="99.99" step="any" value={oversold} onChange={e => setOversold(e.target.value)}/></Field>
+                  <Field label="超买阈值"><input type="number" min="0.01" max="100" step="any" value={overbought} onChange={e => setOverbought(e.target.value)}/></Field>
+                </div>}
+                {(["bollinger_reentry", "atr_breakout"].includes(strategy)) && <Field label="波动倍数"><input type="number" min="0.01" step="any" value={multiplier} onChange={e => setMultiplier(e.target.value)}/></Field>}
+                <div className="strategy-description">{strategyDescription(strategy)}</div>
                 <button className="button button-primary submit-button" type="submit" disabled={loading || !apiOnline || !dataset}><Play size={16}/>{loading ? "回测执行中…" : "提交并运行回测"}</button>
                 {task && <div className="task-state"><span className={`state-badge ${task.status}`}>{task.status}</span><span>{task.id}</span></div>}
               </form>
@@ -605,7 +634,27 @@ function AuthScreen({mode,setMode,identifier,setIdentifier,password,setPassword,
   </main>;
 }
 
-function strategyName(name: string) { return name === "sma_cross" ? "SMA 双均线" : name === "buy_and_hold" ? "买入持有" : name; }
+function strategyName(name: string) {
+  const names: Record<string, string> = {
+    sma_cross: "SMA 双均线", buy_and_hold: "买入持有", rsi_reversal: "RSI 超买超卖反转",
+    bollinger_reentry: "布林带回归", atr_breakout: "ATR 波动率突破", roc_momentum: "ROC 动量",
+    kdj_cross: "KDJ 金叉死叉", donchian_breakout: "Donchian 通道突破"
+  };
+  return names[name] ?? name;
+}
+function strategyDescription(strategy: StrategyType) {
+  const descriptions: Record<StrategyType, string> = {
+    sma_cross: "短期均线上穿长期均线时买入，下穿时卖出。信号在收盘后生成，下一交易日执行。",
+    buy_and_hold: "首次行情产生买入信号，后续持续持有，不主动卖出。",
+    rsi_reversal: "RSI 从超卖区向上穿出时买入，从超买区向下穿出时卖出。",
+    bollinger_reentry: "收盘价从布林带下轨外重新回到通道内时买入，从上轨外回到通道内时卖出。",
+    atr_breakout: "价格相对上一交易日收盘价突破 ATR 波动幅度时产生方向信号。",
+    roc_momentum: "ROC 上穿零轴时买入，下穿零轴时卖出。",
+    kdj_cross: "K 线上穿 D 线且处于超卖区域时买入，下穿且处于超买区域时卖出。",
+    donchian_breakout: "收盘价突破此前窗口最高价时买入，跌破此前窗口最低价时卖出。"
+  };
+  return descriptions[strategy];
+}
 function NavItem({active,icon,children,onClick}:{active:boolean;icon:React.ReactNode;children:React.ReactNode;onClick:()=>void}) {
   return <button className={`nav-item ${active ? "active" : ""}`} onClick={onClick}>{icon}{children}</button>;
 }
