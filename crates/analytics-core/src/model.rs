@@ -24,13 +24,19 @@ impl Default for AnalysisConfig {
 impl AnalysisConfig {
     pub fn validate(&self) -> Result<(), crate::AnalysisError> {
         if !self.periods_per_year.is_finite() || self.periods_per_year <= 0.0 {
-            return Err(crate::AnalysisError::InvalidConfig("periods_per_year 必须是有限正数"));
+            return Err(crate::AnalysisError::InvalidConfig(
+                "periods_per_year 必须是有限正数",
+            ));
         }
         if !self.risk_free_rate_per_period.is_finite() {
-            return Err(crate::AnalysisError::InvalidConfig("risk_free_rate_per_period 必须是有限数"));
+            return Err(crate::AnalysisError::InvalidConfig(
+                "risk_free_rate_per_period 必须是有限数",
+            ));
         }
         if !self.target_return_per_period.is_finite() {
-            return Err(crate::AnalysisError::InvalidConfig("target_return_per_period 必须是有限数"));
+            return Err(crate::AnalysisError::InvalidConfig(
+                "target_return_per_period 必须是有限数",
+            ));
         }
         Ok(())
     }
@@ -41,6 +47,13 @@ impl AnalysisConfig {
 pub struct EquityPoint {
     pub date: String,
     pub equity: f64,
+}
+
+/// 基准序列。初始值独立于组合初始权益，避免隐含要求两者使用同一金额单位。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BenchmarkInput {
+    pub initial_value: f64,
+    pub equity_curve: Vec<EquityPoint>,
 }
 
 /// 一笔已经完成的交易周期。部分成交不应单独作为 TradeRecord。
@@ -66,8 +79,7 @@ pub struct AnalysisInput {
     pub initial_equity: f64,
     pub equity_curve: Vec<EquityPoint>,
     pub completed_trades: Vec<TradeRecord>,
-    /// 可选基准权益曲线。必须与组合权益曲线按日期一一对齐。
-    pub benchmark_curve: Option<Vec<EquityPoint>>,
+    pub benchmark: Option<BenchmarkInput>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -92,11 +104,13 @@ pub struct TradeMetrics {
     pub winning_trade_count: usize,
     pub losing_trade_count: usize,
     pub breakeven_trade_count: usize,
+    /// 胜率分母只包含盈利和亏损交易，保本交易不计入胜负样本。
     pub win_rate: Option<f64>,
     pub average_profit: Option<f64>,
     pub average_loss: Option<f64>,
     /// 总盈利金额 / 总亏损绝对金额；没有亏损交易时为 None。
     pub profit_factor: Option<f64>,
+    /// 每笔已完成交易的平均已实现盈亏，保本交易计入分母。
     pub expectancy: Option<f64>,
     pub total_realized_pnl: f64,
 }
