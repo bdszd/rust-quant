@@ -230,17 +230,26 @@ impl Account {
             return Err(AccountError::InvalidAmount);
         }
 
-        let mut trade = self.open_trades.get(&fill.symbol).cloned()
+        let mut trade = self
+            .open_trades
+            .get(&fill.symbol)
+            .cloned()
             .ok_or_else(|| AccountError::PositionNotFound(fill.symbol.clone()))?;
-        trade.exit_fill_count = trade.exit_fill_count.checked_add(1)
+        trade.exit_fill_count = trade
+            .exit_fill_count
+            .checked_add(1)
             .ok_or(AccountError::QuantityOverflow)?;
-        trade.total_sell_quantity = trade.total_sell_quantity.checked_add(fill.quantity)
+        trade.total_sell_quantity = trade
+            .total_sell_quantity
+            .checked_add(fill.quantity)
             .ok_or(AccountError::QuantityOverflow)?;
         trade.total_sell_value += amount;
         trade.total_fees += fill.fee;
         trade.realized_pnl += realized_pnl;
-        if !trade.total_sell_value.is_finite() || !trade.total_fees.is_finite()
-            || !trade.realized_pnl.is_finite() {
+        if !trade.total_sell_value.is_finite()
+            || !trade.total_fees.is_finite()
+            || !trade.realized_pnl.is_finite()
+        {
             return Err(AccountError::InvalidAmount);
         }
 
@@ -282,13 +291,23 @@ mod tests {
     use super::*;
 
     fn fill(symbol: &str, side: Side, date: &str, quantity: u64, price: f64, fee: f64) -> Fill {
-        Fill { order_id: 1, date: date.into(), symbol: symbol.into(), side, quantity, price, fee }
+        Fill {
+            order_id: 1,
+            date: date.into(),
+            symbol: symbol.into(),
+            side,
+            quantity,
+            price,
+            fee,
+        }
     }
 
     #[test]
     fn account_applies_fill_and_enforces_t_plus_one() {
         let mut account = Account::new(10_000.0).unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 5.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 5.0))
+            .unwrap();
         let position = account.position("AAA").unwrap();
         assert_eq!(position.quantity, 100);
         assert_eq!(position.sellable_quantity, 0);
@@ -299,7 +318,9 @@ mod tests {
             Err(AccountError::InsufficientSellableQuantity { .. })
         ));
         account.begin_day("2025-01-03").unwrap();
-        account.apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 100, 11.0, 0.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 100, 11.0, 0.0))
+            .unwrap();
         assert_eq!(account.position("AAA").unwrap().quantity, 0);
         assert_eq!(account.cash(), 10_095.0);
         assert_eq!(account.completed_trades().len(), 1);
@@ -309,8 +330,10 @@ mod tests {
     fn failed_buy_does_not_change_account_state() {
         let mut account = Account::new(100.0).unwrap();
         let before = account.clone();
-        assert_eq!(account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 1.0)),
-            Err(AccountError::InsufficientCash));
+        assert_eq!(
+            account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 1.0)),
+            Err(AccountError::InsufficientCash)
+        );
         assert_eq!(account.cash(), before.cash());
         assert!(account.position("AAA").is_none());
         assert!(account.open_trades().is_empty());
@@ -320,21 +343,33 @@ mod tests {
     #[test]
     fn partial_exit_reentry_and_final_exit_form_one_trade_cycle() {
         let mut account = Account::new(20_000.0).unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 1.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 1.0))
+            .unwrap();
         account.begin_day("2025-01-03").unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-03", 100, 12.0, 1.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-03", 100, 12.0, 1.0))
+            .unwrap();
         account.begin_day("2025-01-06").unwrap();
-        account.apply_fill(&fill("AAA", Side::Sell, "2025-01-06", 50, 14.0, 1.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Sell, "2025-01-06", 50, 14.0, 1.0))
+            .unwrap();
         assert!(account.completed_trades().is_empty());
         assert_eq!(account.open_trades()["AAA"].total_buy_quantity, 200);
         assert_eq!(account.open_trades()["AAA"].total_sell_quantity, 50);
 
         account.begin_day("2025-01-07").unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-07", 50, 11.0, 1.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-07", 50, 11.0, 1.0))
+            .unwrap();
         account.begin_day("2025-01-08").unwrap();
-        account.apply_fill(&fill("AAA", Side::Sell, "2025-01-08", 100, 13.0, 1.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Sell, "2025-01-08", 100, 13.0, 1.0))
+            .unwrap();
         account.begin_day("2025-01-09").unwrap();
-        account.apply_fill(&fill("AAA", Side::Sell, "2025-01-09", 100, 13.0, 1.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Sell, "2025-01-09", 100, 13.0, 1.0))
+            .unwrap();
 
         assert!(account.open_trades().is_empty());
         assert_eq!(account.completed_trades().len(), 1);
@@ -349,22 +384,28 @@ mod tests {
         assert_eq!(completed.total_sell_value, 3_300.0);
         assert_eq!(completed.total_fees, 6.0);
         assert!((completed.realized_pnl - 544.0).abs() < 1e-9);
-        assert!((completed.realized_pnl - account.position("AAA").unwrap().realized_pnl).abs() < 1e-9);
+        assert!(
+            (completed.realized_pnl - account.position("AAA").unwrap().realized_pnl).abs() < 1e-9
+        );
     }
 
     #[test]
     fn a_new_cycle_starts_after_the_previous_cycle_is_closed() {
         let mut account = Account::new(10_000.0).unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0))
+            .unwrap();
         account.begin_day("2025-01-03").unwrap();
-        account.apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 100, 11.0, 0.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 100, 11.0, 0.0))
+            .unwrap();
         account.begin_day("2025-01-06").unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-06", 100, 12.0, 0.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-06", 100, 12.0, 0.0))
+            .unwrap();
         assert_eq!(account.completed_trades().len(), 1);
         assert_eq!(account.open_trades()["AAA"].entry_date, "2025-01-06");
     }
-
-
 
 
     #[test]
@@ -477,7 +518,11 @@ mod tests {
         account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
         account.begin_day("2025-01-03").unwrap();
         let before = account.clone();
-        assert!(account.apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 200, 11.0, 0.0)).is_err());
+        assert!(
+            account
+                .apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 200, 11.0, 0.0))
+                .is_err()
+        );
         assert_eq!(account.cash(), before.cash());
         assert_eq!(account.position("AAA").unwrap().quantity, 100);
         assert_eq!(account.open_trades(), before.open_trades());
