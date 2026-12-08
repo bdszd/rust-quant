@@ -94,9 +94,11 @@ export default function App() {
       if (!datasetResponse.ok || !historyResponse.ok) throw new Error("读取工作台数据失败，请重新登录后重试");
       const items: Dataset[] = await datasetResponse.json();
       const tasks: BacktestTask[] = await historyResponse.json();
-      setDatasets(items);
+      // 该历史数据集不再向任何账户展示，也不出现在回测数据集选择器中。
+      const visibleItems = items.filter(item => item.name.trim() !== "000001.SZ 2006-2026 日线行情");
+      setDatasets(visibleItems);
       setHistory(tasks);
-      setDataset(current => items.some(item => item.id === current) ? current : items[0]?.id ?? "");
+      setDataset(current => visibleItems.some(item => item.id === current) ? current : visibleItems[0]?.id ?? "");
     } catch (e) {
       setApiOnline(false);
       setError(e instanceof Error ? e.message : "无法连接后端");
