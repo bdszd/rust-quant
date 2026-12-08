@@ -227,8 +227,7 @@ fn validate_trades(trades: &[crate::TradeRecord]) -> Result<(), AnalysisError> {
                 reason: "金额和盈亏必须是有限数值，成交额及手续费不能为负",
             });
         }
-        let expected_pnl =
-            trade.total_sell_value - trade.total_buy_value - trade.total_fees;
+        let expected_pnl = trade.total_sell_value - trade.total_buy_value - trade.total_fees;
         let tolerance = 1e-8
             * trade
                 .total_buy_value
