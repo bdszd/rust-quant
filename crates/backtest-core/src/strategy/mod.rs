@@ -25,3 +25,7 @@ pub use portfolio::FixedWeightStrategy;
 pub use trend::{EmaCrossStrategy, MacdCrossStrategy, SmaCrossStrategy};
 
 // 兼容原有调用路径，避免现有用户代码立即失效。
+
+pub use mean_reversion::BollingerReentryStrategy;
+pub use momentum::RsiReversalStrategy;
+pub use volatility::AtrBreakoutStrategy;
