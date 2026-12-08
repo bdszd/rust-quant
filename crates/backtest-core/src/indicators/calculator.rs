@@ -62,6 +62,34 @@ impl<'view, 'bars> IndicatorView<'view, 'bars> {
         series.get(index)
     }
 
+    /// 读取布林带上轨在当前或历史位置的值。
+    pub fn bollinger_upper_value(
+        &self,
+        request: &IndicatorRequest,
+        bars_ago: usize,
+    ) -> Option<f64> {
+        let index = self.current_index.checked_sub(bars_ago)?;
+        self.calculator
+            .get_cached(request)?
+            .as_bollinger()?
+            .upper
+            .get(index)
+    }
+
+    /// 读取布林带下轨在当前或历史位置的值。
+    pub fn bollinger_lower_value(
+        &self,
+        request: &IndicatorRequest,
+        bars_ago: usize,
+    ) -> Option<f64> {
+        let index = self.current_index.checked_sub(bars_ago)?;
+        self.calculator
+            .get_cached(request)?
+            .as_bollinger()?
+            .lower
+            .get(index)
+    }
+
     /// 读取单序列指标在当前或历史位置的值。
     ///
     /// `bars_ago = 0` 表示当前 K 线，`bars_ago = 1` 表示上一根 K 线。
