@@ -74,8 +74,7 @@ pub fn analyze(
         (mean_return - config.target_return_per_period) / downside_deviation
             * config.periods_per_year.sqrt()
     });
-    let calmar_ratio = (max_drawdown > f64::EPSILON)
-        .then_some(annualized_return / max_drawdown);
+    let calmar_ratio = (max_drawdown > f64::EPSILON).then_some(annualized_return / max_drawdown);
 
     ensure_finite(
         "风险指标",
