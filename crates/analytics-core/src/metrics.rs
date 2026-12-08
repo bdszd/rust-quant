@@ -168,9 +168,7 @@ fn validate_aligned_curves(
             "基准曲线长度必须与权益曲线相同",
         ));
     }
-    for (index, (portfolio_point, benchmark_point)) in
-        portfolio.iter().zip(benchmark).enumerate()
-    {
+    for (index, (portfolio_point, benchmark_point)) in portfolio.iter().zip(benchmark).enumerate() {
         if portfolio_point.date != benchmark_point.date {
             return Err(AnalysisError::InvalidBenchmarkPoint {
                 index,
