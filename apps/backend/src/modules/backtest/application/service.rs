@@ -97,7 +97,7 @@ fn validate_config(config: &BacktestJobConfig) -> Result<(), String> {
         .map_err(|_| "dataset_id 必须是有效的 UUID".to_string())?;
 
     if config.symbols.len() != 1 {
-        return Err("当前 sma_cross / buy_and_hold 执行器每次只支持一个标的".to_string());
+        return Err("当前回测执行器每次只支持一个标的".to_string());
     }
     for symbol in &config.symbols {
         market_data::Symbol::new(symbol.clone())
@@ -112,37 +112,72 @@ fn validate_config(config: &BacktestJobConfig) -> Result<(), String> {
     if !config.initial_cash.is_finite() || config.initial_cash <= 0.0 {
         return Err("初始资金必须是有限的正数".to_string());
     }
-
     if !config.commission_rate.is_finite() || !(0.0..1.0).contains(&config.commission_rate) {
         return Err("手续费率必须大于等于 0 且小于 1".to_string());
     }
-
     if !config.slippage_rate.is_finite() || !(0.0..1.0).contains(&config.slippage_rate) {
         return Err("滑点率必须大于等于 0 且小于 1".to_string());
     }
-
     if config.lot_size == 0 {
         return Err("每手股数必须大于 0".to_string());
     }
-
     if !config.stamp_duty_rate.is_finite() || !(0.0..1.0).contains(&config.stamp_duty_rate) {
         return Err("印花税率必须大于等于 0 且小于 1".to_string());
     }
-
     if !config.min_commission.is_finite() || config.min_commission < 0.0 {
         return Err("最低佣金必须是有限的非负数".to_string());
     }
 
-    if let StrategyConfig::SmaCross {
-        short_window,
-        long_window,
-    } = &config.strategy
-    {
-        if *short_window == 0 {
-            return Err("短期均线窗口必须大于 0".to_string());
+    match &config.strategy {
+        StrategyConfig::SmaCross { short_window, long_window } => {
+            if *short_window == 0 {
+                return Err("短期均线窗口必须大于 0".to_string());
+            }
+            if long_window <= short_window {
+                return Err("长期均线窗口必须大于短期均线窗口".to_string());
+            }
         }
-        if long_window <= short_window {
-            return Err("长期均线窗口必须大于短期均线窗口".to_string());
+        StrategyConfig::BuyAndHold => {}
+        StrategyConfig::RsiReversal { period, oversold, overbought }
+        | StrategyConfig::KdjCross { period, oversold, overbought } => {
+            if *period == 0 {
+                return Err("指标周期必须大于 0".to_string());
+            }
+            if !oversold.is_finite() || !(0.0..100.0).contains(oversold) {
+                return Err("超卖阈值必须位于 [0, 100) 范围内".to_string());
+            }
+            if !overbought.is_finite() || !(0.0..=100.0).contains(overbought) {
+                return Err("超买阈值必须位于 [0, 100] 范围内".to_string());
+            }
+            if oversold >= overbought {
+                return Err("超卖阈值必须低于超买阈值".to_string());
+            }
+        }
+        StrategyConfig::BollingerReentry { window, multiplier } => {
+            if *window == 0 {
+                return Err("布林带窗口必须大于 0".to_string());
+            }
+            if !multiplier.is_finite() || *multiplier <= 0.0 {
+                return Err("布林带标准差倍数必须是有限的正数".to_string());
+            }
+        }
+        StrategyConfig::AtrBreakout { period, multiplier } => {
+            if *period == 0 {
+                return Err("ATR 周期必须大于 0".to_string());
+            }
+            if !multiplier.is_finite() || *multiplier <= 0.0 {
+                return Err("ATR 突破倍数必须是有限的正数".to_string());
+            }
+        }
+        StrategyConfig::RocMomentum { period } => {
+            if *period == 0 {
+                return Err("ROC 周期必须大于 0".to_string());
+            }
+        }
+        StrategyConfig::DonchianBreakout { window } => {
+            if *window == 0 {
+                return Err("Donchian 窗口必须大于 0".to_string());
+            }
         }
     }
 
