@@ -60,10 +60,7 @@ impl Account {
     /// 因而任何失败都不会留下部分现金、持仓或交易周期更新。
     pub fn apply_fill(&mut self, fill: &Fill) -> Result<(), AccountError> {
         fill.validate().map_err(AccountError::InvalidFill)?;
-        let mut next = self.clone();
-        next.apply_fill_inner(fill)?;
-        *self = next;
-        Ok(())
+        self.apply_fill_inner(fill)
     }
 
     fn apply_fill_inner(&mut self, fill: &Fill) -> Result<(), AccountError> {
