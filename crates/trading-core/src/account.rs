@@ -411,7 +411,9 @@ mod tests {
     fn beginning_the_same_day_twice_does_not_unlock_same_day_buys() {
         let mut account = Account::new(10_000.0).unwrap();
         account.begin_day("2025-01-02").unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0))
+            .unwrap();
 
         account.begin_day("2025-01-02").unwrap();
 
