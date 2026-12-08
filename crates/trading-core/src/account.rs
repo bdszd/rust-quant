@@ -14,6 +14,7 @@ pub struct Account {
     positions: BTreeMap<String, Position>,
     open_trades: BTreeMap<String, OpenTrade>,
     completed_trades: Vec<CompletedTrade>,
+    last_fill_date: Option<String>,
 }
 
 impl Account {
@@ -26,6 +27,7 @@ impl Account {
             positions: BTreeMap::new(),
             open_trades: BTreeMap::new(),
             completed_trades: Vec::new(),
+            last_fill_date: None,
         })
     }
 
@@ -62,7 +64,17 @@ impl Account {
     /// 因而任何返回错误的路径都不会留下部分现金、持仓或交易周期更新。
     pub fn apply_fill(&mut self, fill: &Fill) -> Result<(), AccountError> {
         fill.validate().map_err(AccountError::InvalidFill)?;
-        self.apply_fill_inner(fill)
+        if let Some(previous) = &self.last_fill_date
+            && fill.date < *previous
+        {
+            return Err(AccountError::OutOfOrderFillDate {
+                previous: previous.clone(),
+                current: fill.date.clone(),
+            });
+        }
+        self.apply_fill_inner(fill)?;
+        self.last_fill_date = Some(fill.date.clone());
+        Ok(())
     }
 
     fn apply_fill_inner(&mut self, fill: &Fill) -> Result<(), AccountError> {
@@ -288,6 +300,25 @@ mod tests {
         assert_eq!(account.open_trades()["AAA"].entry_date, "2025-01-06");
     }
 
+
+
+    #[test]
+    fn rejects_out_of_order_fill_dates_without_changing_state() {
+        let mut account = Account::new(10_000.0).unwrap();
+        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-03", 100, 10.0, 0.0)).unwrap();
+        let before = account.clone();
+
+        assert_eq!(
+            account.apply_fill(&fill("BBB", Side::Buy, "2025-01-02", 100, 10.0, 0.0)),
+            Err(AccountError::OutOfOrderFillDate {
+                previous: "2025-01-03".into(),
+                current: "2025-01-02".into(),
+            })
+        );
+        assert_eq!(account.cash(), before.cash());
+        assert_eq!(account.positions().len(), before.positions().len());
+        assert_eq!(account.open_trades(), before.open_trades());
+    }
 
     #[test]
     fn ignores_price_updates_that_overflow_position_market_value() {
