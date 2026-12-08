@@ -211,6 +211,14 @@ fn map_task_view(row: sqlx::postgres::PgRow) -> Result<BacktestTaskView, String>
             Some(long_window),
         ),
         StrategyConfig::BuyAndHold => ("buy_and_hold".to_string(), None, None),
+        StrategyConfig::RsiReversal { .. } => ("rsi_reversal".to_string(), None, None),
+        StrategyConfig::BollingerReentry { .. } => {
+            ("bollinger_reentry".to_string(), None, None)
+        }
+        StrategyConfig::AtrBreakout { .. } => ("atr_breakout".to_string(), None, None),
+        StrategyConfig::RocMomentum { .. } => ("roc_momentum".to_string(), None, None),
+        StrategyConfig::KdjCross { .. } => ("kdj_cross".to_string(), None, None),
+        StrategyConfig::DonchianBreakout { .. } => ("donchian_breakout".to_string(), None, None),
     };
 
     Ok(BacktestTaskView {
