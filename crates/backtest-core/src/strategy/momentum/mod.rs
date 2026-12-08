@@ -1,3 +1,5 @@
 //! 动量类策略。
-//!
-//! 后续在此模块实现 RSI、动量振荡器等驱动的策略。
+
+mod rsi_reversal;
+
+pub use rsi_reversal::RsiReversalStrategy;
