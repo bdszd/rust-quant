@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowUpRight, ArrowRight, BarChart3, CheckCircle2,
   Clock3, Database, GitCompareArrows, LayoutDashboard, Play, RefreshCw,
-  TrendingUp, Wallet, XCircle, LogOut, LockKeyhole, UserRound, ShieldCheck, Eye, EyeOff
+  TrendingUp, Wallet, XCircle, LogOut, LockKeyhole, UserRound, ShieldCheck, Eye, EyeOff, Sun, Moon
 } from "lucide-react";
 
 type Dataset = { id: string; name: string; rows: number };
@@ -42,6 +42,7 @@ const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, m
 
 export default function App() {
   const [page, setPage] = useState<Page>("overview");
+  const [theme, setTheme] = useState<"light" | "dark">(() => localStorage.getItem("rq_theme") === "dark" ? "dark" : "light");
   const [token, setToken] = useState(() => sessionStorage.getItem("rq_session_token") ?? "");
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -101,6 +102,10 @@ export default function App() {
       setError(e instanceof Error ? e.message : "无法连接后端");
     }
   }
+
+  useEffect(() => {
+    localStorage.setItem("rq_theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     const stored = sessionStorage.getItem("rq_session_token");
@@ -304,7 +309,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell theme-${theme}`}>
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Activity size={22}/></div><div><b>RUST QUANT</b><small>RESEARCH WORKSPACE</small></div></div>
         <div className="nav-caption">平台工作台</div>
@@ -321,6 +326,7 @@ export default function App() {
           <div><div className="eyebrow">QUANTITATIVE PLATFORM / V1</div><h1>{titles[page]}</h1><p>单股票日线研究与回测环境</p></div>
           <div className="header-actions">
             <span className="user-chip"><span className="user-avatar"><UserRound size={15}/></span><span><b>{user.username}</b><small>{user.role === "admin" ? "管理员" : "普通用户"}</small></span></span>
+            <button className="button button-ghost theme-toggle" onClick={() => setTheme(current => current === "light" ? "dark" : "light")} title={theme === "light" ? "切换暗色模式" : "切换浅色模式"}>{theme === "light" ? <Moon size={15}/> : <Sun size={15}/>} {theme === "light" ? "暗色" : "浅色"}</button>
             <button className="button button-ghost" onClick={() => void refreshAll()}><RefreshCw size={15}/>刷新</button>
             <button className="button button-ghost" onClick={() => void logout()}><LogOut size={15}/>退出</button>
           </div>
@@ -629,7 +635,7 @@ function LineChart({values,dates,format,zeroBased=false}:{values:number[];dates:
   const min = zeroBased ? Math.min(0,...values) : Math.min(...values);
   const max = Math.max(...values);
   const range = max - min || 1;
-  const coords = values.map((v,i) => `${(i/(values.length-1))*100},${90-((v-min)/range)*80}`);
+  const coords = values.map((v,i) => `${(i/(values.length-1))*1000},${90-((v-min)/range)*80}`);
   const path = coords.join(" ");
-  return <><div className="chart-labels"><span>{format(max)}</span><span>{format(min)}</span></div><svg className="line-chart" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="10" x2="100" y2="10"/><line x1="0" y1="50" x2="100" y2="50"/><line x1="0" y1="90" x2="100" y2="90"/><polyline points={path}/></svg><div className="chart-dates"><span>{dates[0]}</span><span>{dates[dates.length-1]}</span></div></>;
+  return <><div className="chart-labels"><span>{format(max)}</span><span>{format(min)}</span></div><svg className="line-chart" viewBox="0 0 1000 100" preserveAspectRatio="none" shapeRendering="geometricPrecision"><line x1="0" y1="10" x2="1000" y2="10"/><line x1="0" y1="50" x2="1000" y2="50"/><line x1="0" y1="90" x2="1000" y2="90"/><polyline points={path}/></svg><div className="chart-dates"><span>{dates[0]}</span><span>{dates[dates.length-1]}</span></div></>;
 }
