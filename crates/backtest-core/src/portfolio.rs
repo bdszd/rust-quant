@@ -351,7 +351,7 @@ mod tests {
     fn multi_asset_snapshot_keeps_realized_pnl_after_position_is_closed() {
         let mut portfolio = MultiAssetPortfolio::new(10_000.0);
         portfolio
-            .apply_fill(&fill("AAA", Side::Buy, 100, 10.0))
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0))
             .unwrap();
         portfolio.begin_day("2025-01-03").unwrap();
         portfolio
