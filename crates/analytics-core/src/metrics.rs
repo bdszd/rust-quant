@@ -277,9 +277,7 @@ fn is_valid_date(date: &str) -> bool {
     day > 0 && day <= days_in_month
 }
 
-fn calculate_trade_metrics(
-    trades: &[crate::TradeRecord],
-) -> Result<TradeMetrics, AnalysisError> {
+fn calculate_trade_metrics(trades: &[crate::TradeRecord]) -> Result<TradeMetrics, AnalysisError> {
     let mut winners = Vec::new();
     let mut losers = Vec::new();
     let mut breakeven_trade_count = 0usize;
