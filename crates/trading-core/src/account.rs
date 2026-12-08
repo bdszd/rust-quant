@@ -47,7 +47,9 @@ impl Account {
     pub fn update_prices(&mut self, prices: &BTreeMap<String, f64>) {
         for (symbol, price) in prices {
             if price.is_finite() && *price > 0.0 {
-                if let Some(position) = self.positions.get_mut(symbol) {
+                if let Some(position) = self.positions.get_mut(symbol)
+                    && (*price * position.quantity as f64).is_finite()
+                {
                     position.last_price = Some(*price);
                 }
             }
@@ -56,8 +58,8 @@ impl Account {
 
     /// 以成交记录作为唯一账户变更入口。
     ///
-    /// 在账户副本上应用成交，只有全部计算和校验成功才替换原账户，
-    /// 因而任何失败都不会留下部分现金、持仓或交易周期更新。
+    /// 先在局部变量中完成计算和校验，再一次性提交账户状态，
+    /// 因而任何返回错误的路径都不会留下部分现金、持仓或交易周期更新。
     pub fn apply_fill(&mut self, fill: &Fill) -> Result<(), AccountError> {
         fill.validate().map_err(AccountError::InvalidFill)?;
         self.apply_fill_inner(fill)
@@ -268,6 +270,10 @@ mod tests {
         assert_eq!(completed.exit_fill_count, 3);
         assert_eq!(completed.total_buy_quantity, 250);
         assert_eq!(completed.total_sell_quantity, 250);
+        assert_eq!(completed.total_buy_value, 2_750.0);
+        assert_eq!(completed.total_sell_value, 3_300.0);
+        assert_eq!(completed.total_fees, 6.0);
+        assert!((completed.realized_pnl - 544.0).abs() < 1e-9);
         assert!((completed.realized_pnl - account.position("AAA").unwrap().realized_pnl).abs() < 1e-9);
     }
 
@@ -280,6 +286,32 @@ mod tests {
         account.apply_fill(&fill("AAA", Side::Buy, "2025-01-06", 100, 12.0, 0.0)).unwrap();
         assert_eq!(account.completed_trades().len(), 1);
         assert_eq!(account.open_trades()["AAA"].entry_date, "2025-01-06");
+    }
+
+
+    #[test]
+    fn ignores_price_updates_that_overflow_position_market_value() {
+        let mut account = Account::new(10_000.0).unwrap();
+        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
+
+        let mut prices = BTreeMap::new();
+        prices.insert("AAA".to_string(), f64::MAX);
+
+        account.update_prices(&prices);
+
+        assert_eq!(account.position("AAA").unwrap().last_price, Some(10.0));
+        assert!(account.position("AAA").unwrap().market_value().is_finite());
+    }
+
+    #[test]
+    fn price_updates_do_not_create_positions() {
+        let mut account = Account::new(10_000.0).unwrap();
+        let mut prices = BTreeMap::new();
+        prices.insert("AAA".to_string(), 12.0);
+
+        account.update_prices(&prices);
+
+        assert!(account.position("AAA").is_none());
     }
 
     #[test]
