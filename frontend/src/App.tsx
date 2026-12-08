@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Activity, ArrowDownRight, ArrowUpRight, BarChart3, CheckCircle2,
+  Activity, ArrowDownRight, ArrowUpRight, ArrowRight, BarChart3, CheckCircle2,
   Clock3, Database, GitCompareArrows, LayoutDashboard, Play, RefreshCw,
   TrendingUp, Wallet, XCircle, LogOut, LockKeyhole, UserRound, ShieldCheck
 } from "lucide-react";
@@ -45,6 +45,7 @@ export default function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem("rq_session_token") ?? "");
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [authIdentifier, setAuthIdentifier] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -260,10 +261,18 @@ export default function App() {
   };
 
   if (!authReady) return <div className="auth-loading">RUST QUANT <span>正在恢复登录状态…</span></div>;
-  if (!user) return <AuthScreen mode={authMode} setMode={mode => { setAuthMode(mode); setAuthError(""); setAuthNotice(""); }}
-    identifier={authIdentifier} setIdentifier={setAuthIdentifier} password={authPassword} setPassword={setAuthPassword}
-    username={authUsername} setUsername={setAuthUsername} email={authEmail} setEmail={setAuthEmail}
-    notice={authNotice} error={authError} onSubmit={authenticate} />;
+  if (!user) {
+    if (!showAuth) {
+      return <LandingScreen
+        onLogin={() => { setAuthMode("login"); setAuthError(""); setAuthNotice(""); setShowAuth(true); }}
+        onRegister={() => { setAuthMode("register"); setAuthError(""); setAuthNotice(""); setShowAuth(true); }}
+      />;
+    }
+    return <AuthScreen mode={authMode} setMode={mode => { setAuthMode(mode); setAuthError(""); setAuthNotice(""); }}
+      identifier={authIdentifier} setIdentifier={setAuthIdentifier} password={authPassword} setPassword={setAuthPassword}
+      username={authUsername} setUsername={setAuthUsername} email={authEmail} setEmail={setAuthEmail}
+      notice={authNotice} error={authError} onSubmit={authenticate} onBack={() => setShowAuth(false)} />;
+  }
 
   return (
     <div className="app-shell">
@@ -378,14 +387,140 @@ export default function App() {
   );
 }
 
-function AuthScreen({mode,setMode,identifier,setIdentifier,password,setPassword,username,setUsername,email,setEmail,notice,error,onSubmit}:{
+function LandingScreen({onLogin,onRegister}:{onLogin:()=>void;onRegister:()=>void}) {
+  return <div className="landing-page">
+    <header className="site-nav">
+      <a className="site-brand" href="#" aria-label="Rust Quant 首页">
+        <span className="site-brand-mark"><Activity size={21}/></span>
+        <span><b>RUST QUANT</b><small>QUANTITATIVE RESEARCH</small></span>
+      </a>
+      <nav className="site-links" aria-label="主导航">
+        <a href="#capabilities">平台能力</a>
+        <a href="#workflow">研究流程</a>
+        <a href="#principles">设计原则</a>
+      </nav>
+      <div className="site-actions">
+        <button className="site-login" onClick={onLogin}>登录</button>
+        <button className="site-register" onClick={onRegister}>创建账户 <ArrowRight size={15}/></button>
+      </div>
+    </header>
+
+    <main>
+      <section className="landing-hero">
+        <div className="hero-copy">
+          <div className="hero-kicker"><span/> A-SHARE QUANTITATIVE RESEARCH</div>
+          <h1>让策略想法，<br/><em>经得起数据验证。</em></h1>
+          <p className="hero-description">从 A 股日线行情出发，配置交易规则、运行策略回测，并用清晰的绩效指标检验每一个研究假设。</p>
+          <div className="hero-actions">
+            <button className="hero-primary" onClick={onRegister}>开始研究 <ArrowRight size={17}/></button>
+            <button className="hero-secondary" onClick={onLogin}>登录工作台</button>
+          </div>
+          <div className="hero-assurance">
+            <span><Database size={15}/> 统一行情数据</span>
+            <span><Activity size={15}/> Rust 回测引擎</span>
+            <span><ShieldCheck size={15}/> 账户数据隔离</span>
+          </div>
+        </div>
+
+        <div className="hero-visual" aria-label="量化研究工作台示意图">
+          <div className="visual-glow"/>
+          <div className="market-window">
+            <div className="window-top">
+              <div className="window-dots"><i/><i/><i/></div>
+              <span>RESEARCH / OVERVIEW</span>
+              <span className="window-live"><i/> SYSTEM DESIGN</span>
+            </div>
+            <div className="window-heading"><div><small>PORTFOLIO PERFORMANCE</small><b>策略表现概览</b></div><span>模拟研究</span></div>
+            <div className="window-metrics">
+              <div><small>累计净值</small><b>1.284</b><em>示意数据</em></div>
+              <div><small>最大回撤</small><b>—</b><em>风险指标</em></div>
+              <div><small>策略状态</small><b className="metric-ready">READY</b><em>等待运行</em></div>
+            </div>
+            <div className="visual-chart-head"><span>净值曲线示意</span><small>ILLUSTRATIVE · NOT LIVE DATA</small></div>
+            <svg className="visual-chart" viewBox="0 0 560 190" role="img" aria-label="示意性的净值曲线">
+              <defs><linearGradient id="curveFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#b9e77b" stopOpacity=".24"/><stop offset="100%" stopColor="#b9e77b" stopOpacity="0"/></linearGradient></defs>
+              <path className="chart-area" d="M0 153 C35 145 42 132 73 139 S119 116 145 124 S184 95 216 109 S259 81 286 94 S323 67 354 81 S399 48 425 65 S467 35 493 49 S533 25 560 18 L560 190 L0 190 Z"/>
+              <path className="chart-line" d="M0 153 C35 145 42 132 73 139 S119 116 145 124 S184 95 216 109 S259 81 286 94 S323 67 354 81 S399 48 425 65 S467 35 493 49 S533 25 560 18"/>
+              <line className="chart-marker" x1="425" y1="0" x2="425" y2="190"/>
+              <circle className="chart-point" cx="425" cy="65" r="5"/>
+            </svg>
+            <div className="visual-axis"><span>研究起点</span><span>策略验证区间</span><span>结束日期</span></div>
+            <div className="window-bottom"><span><i/> 数据与回测分层管理</span><span>RUST QUANT ENGINE</span></div>
+          </div>
+          <div className="floating-note"><span className="floating-icon"><TrendingUp size={18}/></span><span><b>Research, not guesswork.</b><small>以可复现结果支持判断</small></span></div>
+        </div>
+      </section>
+
+      <div className="landing-strip">
+        <span>BUILT FOR SYSTEMATIC RESEARCH</span><i/><span>MARKET DATA</span><i/><span>BACKTEST ENGINE</span><i/><span>PERFORMANCE ANALYTICS</span>
+      </div>
+
+      <section className="landing-section capabilities" id="capabilities">
+        <div className="section-intro">
+          <span className="section-kicker">ONE WORKSPACE · THREE CORE CAPABILITIES</span>
+          <h2>研究所需的关键环节，<br/>在一个工作空间里完成。</h2>
+          <p>把数据准备、策略执行和结果分析连接起来，让研究过程有迹可循。</p>
+        </div>
+        <div className="capability-grid">
+          <article className="capability-card">
+            <div className="capability-icon"><Database size={21}/></div><span>01 / MARKET DATA</span>
+            <h3>行情数据管理</h3><p>统一管理平台行情数据集。回测任务从数据库读取日线数据，避免研究过程依赖本地临时文件。</p>
+            <b>集中存储 · 按需读取</b>
+          </article>
+          <article className="capability-card">
+            <div className="capability-icon"><Play size={21}/></div><span>02 / BACKTEST</span>
+            <h3>策略回测执行</h3><p>配置股票、日期区间、资金与交易成本，提交任务后由后端异步执行 Rust 回测计算。</p>
+            <b>参数明确 · 任务持久化</b>
+          </article>
+          <article className="capability-card">
+            <div className="capability-icon"><BarChart3 size={21}/></div><span>03 / ANALYTICS</span>
+            <h3>绩效与风险分析</h3><p>查看收益率、最大回撤、夏普比率、成交记录和账户净值变化，比较不同策略表现。</p>
+            <b>结果可追踪 · 指标可比较</b>
+          </article>
+        </div>
+      </section>
+
+      <section className="workflow-section" id="workflow">
+        <div className="workflow-inner">
+          <div><span className="section-kicker">A CLEAR RESEARCH LOOP</span><h2>从一个假设，<br/>走向一份可检查的结果。</h2><p>研究流程不是一个黑箱：输入参数、执行任务、保存结果，每一步都能在工作台中找到对应记录。</p></div>
+          <div className="workflow-steps">
+            <div><b>01</b><span><strong>定义研究条件</strong><small>选择数据集、股票与时间区间</small></span><ArrowRight size={17}/></div>
+            <div><b>02</b><span><strong>运行策略回测</strong><small>提交任务，由后端队列调度执行</small></span><ArrowRight size={17}/></div>
+            <div><b>03</b><span><strong>检查研究结果</strong><small>分析绩效指标、交易与净值曲线</small></span><ArrowRight size={17}/></div>
+          </div>
+        </div>
+      </section>
+
+      <section className="principles-section" id="principles">
+        <div><span className="section-kicker">ENGINEERED FOR CLARITY</span><h2>让研究过程本身，<br/>也值得信任。</h2></div>
+        <div className="principle-list">
+          <div><ShieldCheck size={20}/><span><b>账户边界清晰</b><small>用户通过认证访问工作台，任务与结果按账户权限管理。</small></span></div>
+          <div><Activity size={20}/><span><b>执行过程可追踪</b><small>回测任务具有状态与持久化记录，不把受理请求误当成最终结果。</small></span></div>
+          <div><Database size={20}/><span><b>数据来源明确</b><small>行情数据集中存储，回测从统一的数据接口读取。</small></span></div>
+        </div>
+      </section>
+
+      <section className="landing-cta">
+        <span className="section-kicker">START WITH A TESTABLE IDEA</span>
+        <h2>下一步，让数据回答问题。</h2>
+        <p>进入研究工作台，开始配置你的第一次回测。</p>
+        <button className="hero-primary" onClick={onRegister}>创建账户并开始 <ArrowRight size={17}/></button>
+      </section>
+    </main>
+
+    <footer className="site-footer"><a className="site-brand" href="#"><span className="site-brand-mark"><Activity size={18}/></span><span><b>RUST QUANT</b><small>QUANTITATIVE RESEARCH</small></span></a><span>DATA · STRATEGY · EVIDENCE</span><span>© RUST QUANT</span></footer>
+  </div>;
+}
+
+function AuthScreen({mode,setMode,identifier,setIdentifier,password,setPassword,username,setUsername,email,setEmail,notice,error,onSubmit,onBack}:{
   mode:"login"|"register"; setMode:(mode:"login"|"register")=>void;
   identifier:string;setIdentifier:(value:string)=>void;password:string;setPassword:(value:string)=>void;
   username:string;setUsername:(value:string)=>void;email:string;setEmail:(value:string)=>void;
-  notice:string;error:string;onSubmit:(event:React.FormEvent<HTMLFormElement>)=>void;
+  notice:string;error:string;onSubmit:(event:React.FormEvent<HTMLFormElement>)=>void;onBack:()=>void;
 }) {
   return <main className="auth-page">
     <section className="auth-card">
+      <button className="auth-back" type="button" onClick={onBack}>← 返回平台首页</button>
       <div className="auth-brand"><div className="brand-mark"><Activity size={23}/></div><div><b>RUST QUANT</b><small>QUANTITATIVE RESEARCH PLATFORM</small></div></div>
       <span className="kicker">{mode === "login" ? "WELCOME BACK" : "CREATE YOUR ACCOUNT"}</span>
       <h1>{mode === "login" ? "登录研究平台" : "创建平台账户"}</h1>
