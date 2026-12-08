@@ -298,7 +298,7 @@ mod tests {
         account.apply_fill(&fill("AAA", Side::Buy, "2025-01-07", 50, 11.0, 1.0)).unwrap();
         account.begin_day("2025-01-08").unwrap();
         account.apply_fill(&fill("AAA", Side::Sell, "2025-01-08", 100, 13.0, 1.0)).unwrap();
-        account.begin_day("2025-01-03").unwrap();
+        account.begin_day("2025-01-09").unwrap();
         account.apply_fill(&fill("AAA", Side::Sell, "2025-01-09", 100, 13.0, 1.0)).unwrap();
 
         assert!(account.open_trades().is_empty());
@@ -321,8 +321,9 @@ mod tests {
     fn a_new_cycle_starts_after_the_previous_cycle_is_closed() {
         let mut account = Account::new(10_000.0).unwrap();
         account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
-        account.begin_day();
+        account.begin_day("2025-01-03").unwrap();
         account.apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 100, 11.0, 0.0)).unwrap();
+        account.begin_day("2025-01-06").unwrap();
         account.apply_fill(&fill("AAA", Side::Buy, "2025-01-06", 100, 12.0, 0.0)).unwrap();
         assert_eq!(account.completed_trades().len(), 1);
         assert_eq!(account.open_trades()["AAA"].entry_date, "2025-01-06");
@@ -439,7 +440,7 @@ mod tests {
     fn failed_sell_does_not_change_account_state() {
         let mut account = Account::new(10_000.0).unwrap();
         account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
-        account.begin_day();
+        account.begin_day("2025-01-03").unwrap();
         let before = account.clone();
         assert!(account.apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 200, 11.0, 0.0)).is_err());
         assert_eq!(account.cash(), before.cash());
