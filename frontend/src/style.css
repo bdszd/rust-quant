@@ -705,3 +705,258 @@ footer { color: #718076; }
   .app-shell .sidebar-bottom b { font-size: 12px; }
   .app-shell .nav-item { font-size: 13px; }
 }
+
+
+/* TradingView-inspired light research workspace.
+   Neutral canvas, white chart panels, restrained sage accents. */
+:root {
+  color-scheme: light;
+}
+body {
+  background: #f3f5f2;
+  color: #202923;
+}
+.app-shell {
+  background: #f3f5f2;
+  color: #202923;
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+}
+.app-shell .sidebar {
+  background: #f8faf7;
+  border-right: 1px solid #dfe5de;
+  color: #28352d;
+}
+.app-shell .brand b { color: #26352c; }
+.app-shell .brand small { color: #89958b; }
+.app-shell .brand-mark {
+  color: #f8faf7;
+  background: #718675;
+}
+.app-shell .nav-caption { color: #87938a; }
+.app-shell .nav-item {
+  color: #5d6a60;
+  border-color: transparent;
+  background: transparent;
+}
+.app-shell .nav-item:hover {
+  color: #33483a;
+  background: #edf1eb;
+}
+.app-shell .nav-item.active {
+  color: #3f5947;
+  background: #e8eee7;
+  border-color: #d9e3d8;
+}
+.app-shell .sidebar-bottom {
+  border-top-color: #e1e7e0;
+}
+.app-shell .sidebar-bottom b { color: #435248; }
+.app-shell .sidebar-bottom small { color: #87938a; }
+.app-shell .status-dot { background: #b4a99a; }
+.app-shell .status-dot.online {
+  background: #8ca18e;
+  box-shadow: 0 0 0 3px #8ca18e20;
+}
+.app-shell .main-area { background: #f3f5f2; }
+.app-shell .topbar h1 { color: #202b24; }
+.app-shell .topbar p { color: #77847a; }
+.app-shell .user-chip {
+  background: #fbfcfa;
+  border-color: #dfe5de;
+}
+.app-shell .user-chip b { color: #344239; }
+.app-shell .user-chip small { color: #849087; }
+.app-shell .user-avatar {
+  color: #536b59;
+  background: #e8eee7;
+}
+.app-shell .button {
+  border-radius: 6px;
+  font-weight: 600;
+}
+.app-shell .button-ghost {
+  color: #536258;
+  background: #fbfcfa;
+  border-color: #dce3db;
+}
+.app-shell .button-ghost:hover {
+  background: #edf2ec;
+  border-color: #cbd7ca;
+}
+.app-shell .button-primary {
+  color: #fff;
+  background: #718675;
+  border-color: #718675;
+}
+.app-shell .button-primary:hover:not(:disabled) {
+  background: #627a67;
+  border-color: #627a67;
+}
+.app-shell .panel,
+.app-shell .metric-card {
+  background: #ffffff;
+  border: 1px solid #e0e6df;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px #24332808;
+}
+.app-shell .panel-title h2,
+.app-shell .guidance-panel h2,
+.app-shell .welcome-panel h2,
+.app-shell .report-heading h2 { color: #28352d; }
+.app-shell .field > span { color: #56645a; }
+.app-shell .field input,
+.app-shell .field select {
+  color: #27342b;
+  background: #fbfcfa;
+  border: 1px solid #d9e1d8;
+}
+.app-shell .field input::placeholder { color: #a0aaa1; }
+.app-shell .field input:focus,
+.app-shell .field select:focus {
+  border-color: #8da18f;
+  box-shadow: 0 0 0 3px #8da18f20;
+  outline: none;
+}
+.app-shell .field small,
+.app-shell .dataset-hint,
+.app-shell .muted-copy,
+.app-shell .guidance-panel > p,
+.app-shell .welcome-panel p { color: #78857b; }
+.app-shell .segmented button {
+  color: #68766c;
+  background: #f7f9f6;
+  border-color: #dce4db;
+}
+.app-shell .segmented button.chosen {
+  color: #405b48;
+  background: #eaf0e9;
+  border-color: #aebead;
+}
+.app-shell .strategy-description,
+.app-shell .note-box {
+  color: #66746a;
+  background: #f6f8f5;
+  border-color: #e1e7df;
+}
+.app-shell .guidance-panel .illustration,
+.app-shell .empty-icon,
+.app-shell .dataset-icon,
+.app-shell .metric-top i {
+  color: #718675;
+  background: #edf2ec;
+  border-color: #e0e8df;
+}
+.app-shell .flow { color: #627066; }
+.app-shell .flow i { background: #cbd5ca; }
+.app-shell .welcome-panel {
+  background: linear-gradient(120deg, #eef3ed, #ffffff 78%);
+}
+.app-shell .welcome-panel .kicker { color: #7c8d7f; }
+.app-shell .quick-stats div,
+.app-shell .recent-row,
+.app-shell th,
+.app-shell td { border-color: #e7ece6; }
+.app-shell .quick-stats span,
+.app-shell .recent-row small,
+.app-shell .table-sub { color: #849087; }
+.app-shell .quick-stats b { color: #344239; }
+.app-shell .recent-row { color: #344239; }
+.app-shell .recent-row:hover { background: #f7f9f6; }
+.app-shell .dataset-card,
+.app-shell .compare-picker label {
+  color: #4b594f;
+  background: #f8faf7;
+  border-color: #e0e6df;
+}
+.app-shell .dataset-card b,
+.app-shell .dataset-card > strong { color: #344239; }
+.app-shell .dataset-card small { color: #89958b; }
+.app-shell th {
+  color: #78857b;
+  background: #f7f9f6;
+  font-weight: 600;
+}
+.app-shell td { color: #46544a; }
+.app-shell tbody tr:hover { background: #f8faf7; }
+.app-shell .history-table thead { background: #f7f9f6; }
+.app-shell .state-badge {
+  color: #65736a;
+  background: #eef2ed;
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+}
+.app-shell .state-badge.succeeded {
+  color: #56715c;
+  background: #eaf1e9;
+}
+.app-shell .state-badge.failed {
+  color: #986b66;
+  background: #f6eeec;
+}
+.app-shell .state-badge.running {
+  color: #7c765e;
+  background: #f3f1e8;
+}
+.app-shell .state-badge.queued {
+  color: #68766c;
+  background: #eef1ed;
+}
+.app-shell .text-button {
+  color: #58705e;
+  background: #f7f9f6;
+  border-color: #d6e0d5;
+}
+.app-shell .text-button:hover { background: #eaf0e9; }
+.app-shell .positive { color: #66866d !important; }
+.app-shell .negative { color: #a87870 !important; }
+.app-shell .compare-picker input { accent-color: #829783; }
+.app-shell .metric-top { color: #77847a; }
+.app-shell .metric-card > strong { color: #28352d; }
+.app-shell .metric-card > small { color: #849087; }
+.app-shell .line-chart line {
+  stroke: #e5ebe4;
+}
+.app-shell .line-chart polyline {
+  stroke: #829984;
+  stroke-width: 2;
+}
+.app-shell .chart-labels,
+.app-shell .chart-dates { color: #8a968c; }
+.app-shell .alert {
+  color: #8e6660;
+  background: #f7efed;
+  border-color: #eadbd7;
+}
+.app-shell footer { color: #9aa49b; }
+.app-shell .eyebrow,
+.app-shell .kicker { color: #8b978d; }
+.app-shell .empty-state b { color: #435148; }
+.app-shell .empty-state p { color: #87938a; }
+
+/* Account screens use the same soft neutral palette. */
+.auth-loading,
+.auth-page {
+  color: #27342b;
+  background: #f3f5f2;
+}
+.auth-loading { color: #718675; }
+.auth-loading span { color: #7d897f; }
+.auth-card h1 { color: #26342b; }
+.auth-description { color: #78857b; }
+.auth-brand b { color: #344239; }
+.auth-brand small { color: #87938a; }
+.auth-card .field > span { color: #56645a; }
+.auth-card .field input {
+  color: #27342b;
+  background: #fbfcfa;
+  border-color: #d9e1d8;
+}
+.auth-card .field input:focus {
+  border-color: #8da18f;
+  box-shadow: 0 0 0 3px #8da18f20;
+}
+.auth-card .button-primary,
+.auth-submit {
+  color: #fff;
+  background: #718675;
+  border-color: #718675;
+}
