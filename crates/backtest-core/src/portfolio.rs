@@ -106,7 +106,9 @@ impl Portfolio {
     }
 
     pub(crate) fn begin_day(&mut self, date: &str) -> Result<(), String> {
-        self.account.begin_day(date).map_err(|error| error.to_string())
+        self.account
+            .begin_day(date)
+            .map_err(|error| error.to_string())
     }
 
     pub(crate) fn apply_fill(&mut self, fill: &Fill) -> Result<(), String> {
