@@ -583,7 +583,12 @@ function AuthScreen({mode,setMode,identifier,setIdentifier,password,setPassword,
       <p className="auth-description">管理行情数据集、运行策略回测，并持续跟踪研究结果。</p>
       {notice && <div className="auth-notice">{notice}</div>}
       {error && <div className="alert"><XCircle size={16}/>{error}</div>}
-      <form onSubmit={onSubmit}>
+      <form onSubmit={onSubmit} onKeyDown={event => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing && mode === "login") {
+          event.preventDefault();
+          event.currentTarget.requestSubmit();
+        }
+      }}>
         {mode === "register" ? <>
           <Field label="用户名"><input value={username} onChange={event=>setUsername(event.target.value)} autoComplete="username" required maxLength={50}/></Field>
           <Field label="邮箱"><input type="email" value={email} onChange={event=>setEmail(event.target.value)} autoComplete="email" required maxLength={255}/></Field>
