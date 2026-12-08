@@ -176,9 +176,13 @@ impl Account {
                 total_fees: 0.0,
                 realized_pnl: 0.0,
             });
-        trade.entry_fill_count = trade.entry_fill_count.checked_add(1)
+        trade.entry_fill_count = trade
+            .entry_fill_count
+            .checked_add(1)
             .ok_or(AccountError::QuantityOverflow)?;
-        trade.total_buy_quantity = trade.total_buy_quantity.checked_add(fill.quantity)
+        trade.total_buy_quantity = trade
+            .total_buy_quantity
+            .checked_add(fill.quantity)
             .ok_or(AccountError::QuantityOverflow)?;
         trade.total_buy_value += amount;
         trade.total_fees += fill.fee;
