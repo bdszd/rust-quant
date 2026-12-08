@@ -302,13 +302,11 @@ fn calculate_trade_metrics(trades: &[crate::TradeRecord]) -> Result<TradeMetrics
     let gross_loss = losers.iter().sum::<f64>();
     let average_profit =
         (winning_trade_count > 0).then(|| gross_profit / winning_trade_count as f64);
-    let average_loss =
-        (losing_trade_count > 0).then(|| -(gross_loss / losing_trade_count as f64));
-    let win_rate =
-        (decided_count > 0).then(|| winning_trade_count as f64 / decided_count as f64);
+    let average_loss = (losing_trade_count > 0).then(|| -(gross_loss / losing_trade_count as f64));
+    let win_rate = (decided_count > 0).then(|| winning_trade_count as f64 / decided_count as f64);
     let profit_factor = (gross_loss > 0.0).then(|| gross_profit / gross_loss);
-    let expectancy = (completed_trade_count > 0)
-        .then(|| total_realized_pnl / completed_trade_count as f64);
+    let expectancy =
+        (completed_trade_count > 0).then(|| total_realized_pnl / completed_trade_count as f64);
 
     ensure_finite(
         "交易指标",
