@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowUpRight, ArrowRight, BarChart3, CheckCircle2,
   Clock3, Database, GitCompareArrows, LayoutDashboard, Play, RefreshCw,
-  TrendingUp, Wallet, XCircle, LogOut, LockKeyhole, UserRound, ShieldCheck
+  TrendingUp, Wallet, XCircle, LogOut, LockKeyhole, UserRound, ShieldCheck, Eye, EyeOff
 } from "lucide-react";
 
 type Dataset = { id: string; name: string; rows: number };
@@ -518,6 +518,7 @@ function AuthScreen({mode,setMode,identifier,setIdentifier,password,setPassword,
   username:string;setUsername:(value:string)=>void;email:string;setEmail:(value:string)=>void;
   notice:string;error:string;onSubmit:(event:React.FormEvent<HTMLFormElement>)=>void;onBack:()=>void;
 }) {
+  const [showPassword, setShowPassword] = useState(false);
   return <main className="auth-page">
     <section className="auth-card">
       <button className="auth-back" type="button" onClick={onBack}>← 返回平台首页</button>
@@ -532,7 +533,10 @@ function AuthScreen({mode,setMode,identifier,setIdentifier,password,setPassword,
           <Field label="用户名"><input value={username} onChange={event=>setUsername(event.target.value)} autoComplete="username" required maxLength={50}/></Field>
           <Field label="邮箱"><input type="email" value={email} onChange={event=>setEmail(event.target.value)} autoComplete="email" required maxLength={255}/></Field>
         </> : <Field label="用户名或邮箱"><input value={identifier} onChange={event=>setIdentifier(event.target.value)} autoComplete="username" required/></Field>}
-        <Field label="密码"><input type="password" value={password} onChange={event=>setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "register" ? 8 : undefined} maxLength={128}/></Field>
+        <Field label="密码"><div className="password-field">
+          <input type={showPassword ? "text" : "password"} value={password} onChange={event=>setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "register" ? 8 : undefined} maxLength={128}/>
+          <button className="password-toggle" type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "隐藏密码" : "显示密码"} title={showPassword ? "隐藏密码" : "显示密码"}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
+        </div></Field>
         <button className="button button-primary auth-submit" type="submit"><LockKeyhole size={16}/>{mode === "login" ? "登录" : "注册账户"}</button>
       </form>
       <div className="auth-switch">{mode === "login" ? "还没有账户？" : "已经有账户？"}<button onClick={()=>setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "立即注册" : "返回登录"}</button></div>
