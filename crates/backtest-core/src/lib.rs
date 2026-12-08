@@ -19,9 +19,10 @@ pub use portfolio::{
     PortfolioSnapshot,
 };
 pub use strategy::{
-    BuyAndHoldStrategy, DonchianBreakoutStrategy, FixedWeightStrategy, IndicatorStrategy,
-    KdjCrossStrategy, PortfolioStrategy, RocMomentumStrategy, Signal, EmaCrossStrategy,
-    MacdCrossStrategy, SmaCrossStrategy, Strategy, TargetWeight,
+    AtrBreakoutStrategy, BollingerReentryStrategy, BuyAndHoldStrategy, DonchianBreakoutStrategy,
+    FixedWeightStrategy, IndicatorStrategy, KdjCrossStrategy, PortfolioStrategy,
+    RocMomentumStrategy, RsiReversalStrategy, Signal, EmaCrossStrategy, MacdCrossStrategy,
+    SmaCrossStrategy, Strategy, TargetWeight,
 };
 
 pub use trading_core::Side;
