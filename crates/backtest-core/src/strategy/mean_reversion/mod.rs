@@ -1,3 +1,5 @@
 //! 均值回归类策略。
-//!
-//! 后续在此模块实现布林带、均值偏离等驱动的策略。
+
+mod bollinger_reentry;
+
+pub use bollinger_reentry::BollingerReentryStrategy;
