@@ -15,6 +15,7 @@ pub struct Account {
     open_trades: BTreeMap<String, OpenTrade>,
     completed_trades: Vec<CompletedTrade>,
     last_fill_date: Option<String>,
+    trading_day: Option<String>,
 }
 
 impl Account {
@@ -28,6 +29,7 @@ impl Account {
             open_trades: BTreeMap::new(),
             completed_trades: Vec::new(),
             last_fill_date: None,
+            trading_day: None,
         })
     }
 
@@ -37,12 +39,29 @@ impl Account {
     pub fn open_trades(&self) -> &BTreeMap<String, OpenTrade> { &self.open_trades }
     pub fn completed_trades(&self) -> &[CompletedTrade] { &self.completed_trades }
 
-    /// 新交易日开始时，昨日买入数量转为可卖数量。
-    pub fn begin_day(&mut self) {
+    /// 开始指定交易日。重复开始同一天是幂等操作，只有进入更晚的交易日
+    /// 才会释放此前买入的可卖数量。
+    pub fn begin_day(&mut self, date: &str) -> Result<(), AccountError> {
+        crate::fill::validate_date(date).map_err(AccountError::InvalidFill)?;
+
+        if let Some(current) = &self.trading_day {
+            if date < current {
+                return Err(AccountError::OutOfOrderTradingDay {
+                    previous: current.clone(),
+                    current: date.to_string(),
+                });
+            }
+            if date == current {
+                return Ok(());
+            }
+        }
+
         for position in self.positions.values_mut() {
             position.sellable_quantity = position.quantity;
             position.bought_today = 0;
         }
+        self.trading_day = Some(date.to_string());
+        Ok(())
     }
 
     /// 只接受有限正数价格；忽略无效价格，不污染账户估值状态。
@@ -64,6 +83,14 @@ impl Account {
     /// 因而任何返回错误的路径都不会留下部分现金、持仓或交易周期更新。
     pub fn apply_fill(&mut self, fill: &Fill) -> Result<(), AccountError> {
         fill.validate().map_err(AccountError::InvalidFill)?;
+        if let Some(trading_day) = &self.trading_day
+            && fill.date != *trading_day
+        {
+            return Err(AccountError::FillDateMismatch {
+                trading_day: trading_day.clone(),
+                fill_date: fill.date.clone(),
+            });
+        }
         if let Some(previous) = &self.last_fill_date
             && fill.date < *previous
         {
@@ -73,6 +100,7 @@ impl Account {
             });
         }
         self.apply_fill_inner(fill)?;
+        self.trading_day = Some(fill.date.clone());
         self.last_fill_date = Some(fill.date.clone());
         Ok(())
     }
@@ -235,7 +263,7 @@ mod tests {
             account.apply_fill(&fill("AAA", Side::Sell, "2025-01-02", 100, 11.0, 0.0)),
             Err(AccountError::InsufficientSellableQuantity { .. })
         ));
-        account.begin_day();
+        account.begin_day("2025-01-03").unwrap();
         account.apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 100, 11.0, 0.0)).unwrap();
         assert_eq!(account.position("AAA").unwrap().quantity, 0);
         assert_eq!(account.cash(), 10_095.0);
@@ -258,19 +286,19 @@ mod tests {
     fn partial_exit_reentry_and_final_exit_form_one_trade_cycle() {
         let mut account = Account::new(20_000.0).unwrap();
         account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 1.0)).unwrap();
-        account.begin_day();
+        account.begin_day("2025-01-03").unwrap();
         account.apply_fill(&fill("AAA", Side::Buy, "2025-01-03", 100, 12.0, 1.0)).unwrap();
-        account.begin_day();
+        account.begin_day("2025-01-06").unwrap();
         account.apply_fill(&fill("AAA", Side::Sell, "2025-01-06", 50, 14.0, 1.0)).unwrap();
         assert!(account.completed_trades().is_empty());
         assert_eq!(account.open_trades()["AAA"].total_buy_quantity, 200);
         assert_eq!(account.open_trades()["AAA"].total_sell_quantity, 50);
 
-        account.begin_day();
+        account.begin_day("2025-01-07").unwrap();
         account.apply_fill(&fill("AAA", Side::Buy, "2025-01-07", 50, 11.0, 1.0)).unwrap();
-        account.begin_day();
+        account.begin_day("2025-01-08").unwrap();
         account.apply_fill(&fill("AAA", Side::Sell, "2025-01-08", 100, 13.0, 1.0)).unwrap();
-        account.begin_day();
+        account.begin_day("2025-01-03").unwrap();
         account.apply_fill(&fill("AAA", Side::Sell, "2025-01-09", 100, 13.0, 1.0)).unwrap();
 
         assert!(account.open_trades().is_empty());
@@ -301,6 +329,68 @@ mod tests {
     }
 
 
+
+
+    #[test]
+    fn beginning_the_same_day_twice_does_not_unlock_same_day_buys() {
+        let mut account = Account::new(10_000.0).unwrap();
+        account.begin_day("2025-01-02").unwrap();
+        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
+
+        account.begin_day("2025-01-02").unwrap();
+
+        assert_eq!(account.position("AAA").unwrap().sellable_quantity, 0);
+        assert_eq!(
+            account.apply_fill(&fill("AAA", Side::Sell, "2025-01-02", 100, 11.0, 0.0)),
+            Err(AccountError::InsufficientSellableQuantity {
+                symbol: "AAA".into(),
+                requested: 100,
+                available: 0,
+            })
+        );
+    }
+
+    #[test]
+    fn advancing_trading_day_unlocks_prior_day_buys_exactly_once() {
+        let mut account = Account::new(10_000.0).unwrap();
+        account.begin_day("2025-01-02").unwrap();
+        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
+
+        account.begin_day("2025-01-03").unwrap();
+        assert_eq!(account.position("AAA").unwrap().sellable_quantity, 100);
+        account.begin_day("2025-01-03").unwrap();
+        assert_eq!(account.position("AAA").unwrap().sellable_quantity, 100);
+    }
+
+    #[test]
+    fn rejects_fills_not_matching_the_current_trading_day() {
+        let mut account = Account::new(10_000.0).unwrap();
+        account.begin_day("2025-01-03").unwrap();
+        let before = account.clone();
+
+        assert_eq!(
+            account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)),
+            Err(AccountError::FillDateMismatch {
+                trading_day: "2025-01-03".into(),
+                fill_date: "2025-01-02".into(),
+            })
+        );
+        assert_eq!(account.cash(), before.cash());
+        assert!(account.positions().is_empty());
+    }
+
+    #[test]
+    fn rejects_trading_day_regression() {
+        let mut account = Account::new(10_000.0).unwrap();
+        account.begin_day("2025-01-03").unwrap();
+        assert_eq!(
+            account.begin_day("2025-01-02"),
+            Err(AccountError::OutOfOrderTradingDay {
+                previous: "2025-01-03".into(),
+                current: "2025-01-02".into(),
+            })
+        );
+    }
 
     #[test]
     fn rejects_out_of_order_fill_dates_without_changing_state() {
