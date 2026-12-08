@@ -386,7 +386,7 @@ mod tests {
             total_buy_quantity: 200,
             total_sell_quantity: 200,
             total_buy_value: 2_000.0,
-            total_sell_value: 2_000.0 + pnl,
+            total_sell_value: 2_002.0 + pnl,
             total_fees: 2.0,
             realized_pnl: pnl,
         }
