@@ -220,9 +220,13 @@ impl Account {
         let realized_pnl = proceeds - allocated_cost;
         let new_cash = self.cash + proceeds;
         let position_realized_pnl = position.realized_pnl + realized_pnl;
-        if !proceeds.is_finite() || proceeds < 0.0 || !allocated_cost.is_finite()
-            || !realized_pnl.is_finite() || !new_cash.is_finite()
-            || !position_realized_pnl.is_finite() {
+        if !proceeds.is_finite()
+            || proceeds < 0.0
+            || !allocated_cost.is_finite()
+            || !realized_pnl.is_finite()
+            || !new_cash.is_finite()
+            || !position_realized_pnl.is_finite()
+        {
             return Err(AccountError::InvalidAmount);
         }
 
