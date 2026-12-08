@@ -2,7 +2,7 @@ use crate::analytics::calculate_full_metrics;
 use crate::data::Bar;
 use crate::execution::{ExecutionMode, ExecutionModel, Trade};
 use crate::portfolio::{Portfolio, PortfolioSnapshot};
-use crate::strategy::{Signal, Strategy};
+use crate::strategy::{IndicatorStrategy, Signal, Strategy};
 
 #[derive(Debug, Clone)]
 pub struct BacktestConfig {
@@ -69,6 +69,39 @@ pub fn run<S: Strategy + ?Sized>(
     strategy: &mut S,
     config: &BacktestConfig,
 ) -> BacktestResult {
+    run_with_signal_generator(bars, config, |bar, _index| strategy.on_bar(bar))
+}
+
+/// 使用批量指标的回测入口。
+///
+/// 指标在回测开始前按完整行情序列计算一次，之后策略按当前 K 线索引读取结果。
+/// 原有 `run` 和 `Strategy` 接口保持不变。
+pub fn run_with_indicators<S: IndicatorStrategy + ?Sized>(
+    bars: &[Bar],
+    strategy: &mut S,
+    config: &BacktestConfig,
+) -> Result<BacktestResult, crate::indicators::IndicatorError> {
+    config.validate();
+    let mut indicators = crate::indicators::IndicatorCalculator::new(bars);
+
+    for request in strategy.indicator_requests() {
+        indicators.calculate(request)?;
+    }
+
+    Ok(run_with_signal_generator(bars, config, |bar, index| {
+        let view = crate::indicators::IndicatorView::new(&indicators, index);
+        strategy.on_bar_with_indicators(bar, index, &view)
+    }))
+}
+
+fn run_with_signal_generator<F>(
+    bars: &[Bar],
+    config: &BacktestConfig,
+    mut generate_signal: F,
+) -> BacktestResult
+where
+    F: FnMut(&Bar, usize) -> Signal,
+{
     config.validate();
     let mut portfolio = Portfolio::new(config.initial_cash);
     let mut execution = ExecutionModel::new(
@@ -81,7 +114,7 @@ pub fn run<S: Strategy + ?Sized>(
     let mut history = Vec::with_capacity(bars.len());
     let mut pending_signal = Signal::Hold;
 
-    for bar in bars {
+    for (index, bar) in bars.iter().enumerate() {
         // 新交易日开始：释放上一交易日买入的可卖数量。
         portfolio.begin_day();
         // 只执行上一根 Bar 产生的信号；A 股当日买入后，最早只能在下一交易日卖出。
@@ -100,7 +133,7 @@ pub fn run<S: Strategy + ?Sized>(
             .expect("回测成交执行失败");
 
         history.push(portfolio.snapshot(&bar.date, bar.close));
-        pending_signal = strategy.on_bar(bar);
+        pending_signal = generate_signal(bar, index);
     }
 
     // 最后一根 Bar 产生的信号没有下一交易日可执行，不在历史数据之外虚构成交。

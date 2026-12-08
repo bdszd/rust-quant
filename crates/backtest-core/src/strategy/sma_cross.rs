@@ -1,6 +1,10 @@
-use super::{Signal, Strategy};
+use super::{IndicatorStrategy, Signal, Strategy};
 use crate::data::Bar;
-use crate::indicators::sma;
+use crate::indicators::{
+    core::IndicatorRequest,
+    sma,
+    IndicatorView,
+};
 
 pub struct SmaCrossStrategy {
     short_window: usize,
@@ -40,6 +44,50 @@ impl Strategy for SmaCrossStrategy {
         let (Some(short_now), Some(long_now), Some(short_prev), Some(long_prev)) =
             (short_now, long_now, short_prev, long_prev)
         else {
+            return Signal::Hold;
+        };
+
+        if short_prev <= long_prev && short_now > long_now {
+            Signal::Buy
+        } else if short_prev >= long_prev && short_now < long_now {
+            Signal::Sell
+        } else {
+            Signal::Hold
+        }
+    }
+}
+
+impl IndicatorStrategy for SmaCrossStrategy {
+    fn indicator_requests(&self) -> Vec<IndicatorRequest> {
+        vec![
+            IndicatorRequest::Sma {
+                window: self.short_window,
+            },
+            IndicatorRequest::Sma {
+                window: self.long_window,
+            },
+        ]
+    }
+
+    fn on_bar_with_indicators(
+        &mut self,
+        _bar: &Bar,
+        _index: usize,
+        indicators: &IndicatorView<'_, '_>,
+    ) -> Signal {
+        let short_request = IndicatorRequest::Sma {
+            window: self.short_window,
+        };
+        let long_request = IndicatorRequest::Sma {
+            window: self.long_window,
+        };
+
+        let (Some(short_now), Some(long_now), Some(short_prev), Some(long_prev)) = (
+            indicators.series_value(&short_request, 0),
+            indicators.series_value(&long_request, 0),
+            indicators.series_value(&short_request, 1),
+            indicators.series_value(&long_request, 1),
+        ) else {
             return Signal::Hold;
         };
 

@@ -9,15 +9,20 @@ pub mod portfolio;
 pub mod strategy;
 
 pub use data::{Bar, DataLoadError, MultiAssetData, load_data, load_multi_asset_data};
-pub use engine::{BacktestConfig, BacktestResult, PortfolioBacktestResult, run, run_portfolio};
+pub use engine::{
+    BacktestConfig, BacktestResult, PortfolioBacktestResult, run, run_portfolio,
+    run_with_indicators,
+};
 pub use execution::{ExecutionMode, Trade};
 pub use portfolio::{
     AssetPosition, AssetPositionSnapshot, MultiAssetPortfolio, MultiAssetSnapshot,
     PortfolioSnapshot,
 };
 pub use strategy::{
-    BuyAndHoldStrategy, FixedWeightStrategy, PortfolioStrategy, Signal, SmaCrossStrategy, Strategy,
-    TargetWeight,
+    AtrBreakoutStrategy, BollingerReentryStrategy, BuyAndHoldStrategy, DonchianBreakoutStrategy,
+    FixedWeightStrategy, IndicatorStrategy, KdjCrossStrategy, PortfolioStrategy,
+    RocMomentumStrategy, RsiReversalStrategy, Signal, EmaCrossStrategy, MacdCrossStrategy,
+    SmaCrossStrategy, Strategy, TargetWeight,
 };
 
 pub use trading_core::Side;
@@ -130,6 +135,135 @@ mod tests {
         assert!((result.final_equity - 583.423).abs() < 1e-9);
         assert!((result.total_return - (-0.416577)).abs() < 1e-9);
         assert!((result.max_drawdown - 0.416577).abs() < 1e-9);
+    }
+
+    #[test]
+    fn batch_indicator_backtest_matches_legacy_sma_cross_result() {
+        let bars = crossover_bars();
+
+        let mut legacy_strategy = SmaCrossStrategy::new(2, 3);
+        let legacy_result = run(&bars, &mut legacy_strategy, &test_config());
+
+        let mut batch_strategy = SmaCrossStrategy::new(2, 3);
+        let batch_result =
+            run_with_indicators(&bars, &mut batch_strategy, &test_config()).unwrap();
+
+        assert_eq!(batch_result.trades, legacy_result.trades);
+        assert_eq!(batch_result.history.len(), legacy_result.history.len());
+
+        for (batch, legacy) in batch_result.history.iter().zip(&legacy_result.history) {
+            assert_eq!(batch.date, legacy.date);
+            assert_eq!(batch.cash, legacy.cash);
+            assert_eq!(batch.position, legacy.position);
+            assert_eq!(batch.close, legacy.close);
+            assert_eq!(batch.market_value, legacy.market_value);
+            assert_eq!(batch.average_cost, legacy.average_cost);
+            assert_eq!(batch.unrealized_pnl, legacy.unrealized_pnl);
+            assert_eq!(batch.realized_pnl, legacy.realized_pnl);
+            assert_eq!(batch.equity, legacy.equity);
+            assert_eq!(batch.daily_return, legacy.daily_return);
+            assert_eq!(batch.drawdown, legacy.drawdown);
+        }
+
+        assert_eq!(batch_result.final_equity, legacy_result.final_equity);
+    }
+
+    #[test]
+    fn ema_cross_runs_through_batch_indicator_backtest() {
+        let bars = crossover_bars();
+        let mut strategy = EmaCrossStrategy::new(2, 3);
+
+        let result =
+            run_with_indicators(&bars, &mut strategy, &test_config()).unwrap();
+
+        assert_eq!(result.history.len(), bars.len());
+        assert_eq!(result.initial_cash, test_config().initial_cash);
+        assert!(result.final_equity.is_finite());
+    }
+
+    #[test]
+    fn macd_cross_runs_through_batch_indicator_backtest() {
+        let bars = (0..80)
+            .map(|index| {
+                let close = if index < 30 {
+                    30.0 - index as f64 * 0.4
+                } else if index < 55 {
+                    18.0 + (index - 30) as f64 * 0.7
+                } else {
+                    35.5 - (index - 55) as f64 * 0.6
+                };
+                make_bar(
+                    &format!("2025-{:02}-{:02}", 1 + index / 28, 1 + index % 28),
+                    close,
+                    close,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let mut strategy = MacdCrossStrategy::new(3, 8, 4);
+        let result =
+            run_with_indicators(&bars, &mut strategy, &test_config()).unwrap();
+
+        assert_eq!(result.history.len(), bars.len());
+        assert_eq!(result.initial_cash, test_config().initial_cash);
+        assert!(result.final_equity.is_finite());
+        assert!(result.trades.iter().all(|trade| trade.quantity > 0));
+    }
+
+    #[test]
+    fn all_indicator_strategies_run_through_the_batch_engine() {
+        let bars = (0..100)
+            .map(|index| {
+                let close = if index < 30 {
+                    30.0 - index as f64 * 0.35
+                } else if index < 65 {
+                    19.5 + (index - 30) as f64 * 0.45
+                } else {
+                    35.25 - (index - 65) as f64 * 0.4
+                };
+                make_bar(
+                    &format!("2025-{:02}-{:02}", 1 + index / 28, 1 + index % 28),
+                    close,
+                    close,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let mut rsi = RsiReversalStrategy::new(5, 30.0, 70.0);
+        assert_eq!(
+            run_with_indicators(&bars, &mut rsi, &test_config()).unwrap().history.len(),
+            bars.len()
+        );
+
+        let mut bollinger = BollingerReentryStrategy::new(10, 2.0);
+        assert_eq!(
+            run_with_indicators(&bars, &mut bollinger, &test_config()).unwrap().history.len(),
+            bars.len()
+        );
+
+        let mut atr = AtrBreakoutStrategy::new(5, 1.0);
+        assert_eq!(
+            run_with_indicators(&bars, &mut atr, &test_config()).unwrap().history.len(),
+            bars.len()
+        );
+
+        let mut roc = RocMomentumStrategy::new(5);
+        assert_eq!(
+            run_with_indicators(&bars, &mut roc, &test_config()).unwrap().history.len(),
+            bars.len()
+        );
+
+        let mut kdj = KdjCrossStrategy::new(9, 20.0, 80.0);
+        assert_eq!(
+            run_with_indicators(&bars, &mut kdj, &test_config()).unwrap().history.len(),
+            bars.len()
+        );
+
+        let mut donchian = DonchianBreakoutStrategy::new(10);
+        assert_eq!(
+            run_with_indicators(&bars, &mut donchian, &test_config()).unwrap().history.len(),
+            bars.len()
+        );
     }
 
     #[test]

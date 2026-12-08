@@ -10,7 +10,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - rust_quant_postgres_data:/var/lib/postgresql/data
+      - /data/rust-quant/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d rust_quant"]
       interval: 5s
