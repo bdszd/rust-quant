@@ -228,7 +228,9 @@ impl MultiAssetPortfolio {
     }
 
     pub(crate) fn begin_day(&mut self, date: &str) -> Result<(), String> {
-        self.account.begin_day(date).map_err(|error| error.to_string())
+        self.account
+            .begin_day(date)
+            .map_err(|error| error.to_string())
     }
 
     pub(crate) fn update_prices(&mut self, prices: &BTreeMap<String, f64>) {
