@@ -1019,9 +1019,43 @@ body {
 }
 .app-shell .line-chart polyline {
   stroke: #2962ff;
-  stroke-width: 2.8;
+  stroke-width: 1.45;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.app-shell .chart-visual { position: relative; }
+.app-shell .chart-hover-readout {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 10px;
+  color: #425168;
+  background: rgba(255,255,255,.94);
+  border: 1px solid #dce3ed;
+  border-radius: 5px;
+  box-shadow: 0 2px 8px rgba(25,40,60,.08);
+  font-size: 12px;
+  pointer-events: none;
+}
+.app-shell .chart-hover-readout strong { color: #17263d; font-size: 14px; font-variant-numeric: tabular-nums; }
+.app-shell .chart-hover-readout span { color: #8491a3; }
+.app-shell .line-chart { cursor: crosshair; }
+.app-shell .line-chart .chart-crosshair {
+  stroke: #8a96a8;
+  stroke-width: .65;
+  stroke-dasharray: 2 2;
+  pointer-events: none;
+}
+.app-shell .line-chart .chart-hover-point {
+  fill: #fff;
+  stroke: #2962ff;
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 .app-shell .chart-labels, .app-shell .chart-dates { color: #66758a; }
 
@@ -1168,7 +1202,16 @@ body {
 .app-shell.theme-dark .negative { color: #f08078 !important; }
 .app-shell.theme-dark .compare-picker input { accent-color: #5d8de8; }
 .app-shell.theme-dark .line-chart line { stroke: #2b394a; }
-.app-shell.theme-dark .line-chart polyline { stroke: #4c91ff; }
+.app-shell.theme-dark .line-chart polyline { stroke: #4c91ff; stroke-width: 1.45; }
+.app-shell.theme-dark .chart-hover-readout {
+  color: #c5d1e0;
+  background: rgba(18,28,41,.96);
+  border-color: #34465c;
+}
+.app-shell.theme-dark .chart-hover-readout strong { color: #edf4ff; }
+.app-shell.theme-dark .chart-hover-readout span { color: #91a0b3; }
+.app-shell.theme-dark .line-chart .chart-crosshair { stroke: #8292a8; }
+.app-shell.theme-dark .line-chart .chart-hover-point { fill: #111a25; stroke: #6ea4ff; }
 .app-shell.theme-dark .alert {
   color: #f0b6ae;
   background: #342326;
