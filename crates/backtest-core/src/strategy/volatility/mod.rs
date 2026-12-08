@@ -1,3 +1,5 @@
 //! 波动率类策略。
-//!
-//! 后续在此模块实现 ATR、波动率突破等驱动的策略。
+
+mod atr_breakout;
+
+pub use atr_breakout::AtrBreakoutStrategy;
