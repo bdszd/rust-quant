@@ -1,6 +1,6 @@
 use crate::{
-    AnalysisConfig, AnalysisError, AnalysisInput, PerformanceReport, ReturnMetrics,
-    RiskMetrics, TradeMetrics,
+    AnalysisConfig, AnalysisError, AnalysisInput, PerformanceReport, ReturnMetrics, RiskMetrics,
+    TradeMetrics,
 };
 
 /// 对独立分析输入执行确定性绩效计算。
@@ -32,9 +32,7 @@ pub fn analyze(
     let annualized_return = if periods == 0 {
         0.0
     } else {
-        (final_equity / input.initial_equity)
-            .powf(config.periods_per_year / periods as f64)
-            - 1.0
+        (final_equity / input.initial_equity).powf(config.periods_per_year / periods as f64) - 1.0
     };
     ensure_finite("收益指标", &[total_return, annualized_return])?;
 
@@ -58,8 +56,7 @@ pub fn analyze(
     let periodic_volatility = sample_variance(&periodic_returns, mean_return).sqrt();
     let annualized_volatility = periodic_volatility * config.periods_per_year.sqrt();
     let sharpe_ratio = (periodic_volatility > f64::EPSILON).then(|| {
-        (mean_return - config.risk_free_rate_per_period)
-            / periodic_volatility
+        (mean_return - config.risk_free_rate_per_period) / periodic_volatility
             * config.periods_per_year.sqrt()
     });
 
@@ -74,8 +71,7 @@ pub fn analyze(
         (squared_shortfalls / periodic_returns.len() as f64).sqrt()
     };
     let sortino_ratio = (downside_deviation > f64::EPSILON).then(|| {
-        (mean_return - config.target_return_per_period)
-            / downside_deviation
+        (mean_return - config.target_return_per_period) / downside_deviation
             * config.periods_per_year.sqrt()
     });
     let calmar_ratio = (max_drawdown > f64::EPSILON)
