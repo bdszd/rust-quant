@@ -475,7 +475,9 @@ mod tests {
     #[test]
     fn rejects_out_of_order_fill_dates_without_changing_state() {
         let mut account = Account::new(10_000.0).unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-03", 100, 10.0, 0.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-03", 100, 10.0, 0.0))
+            .unwrap();
         let before = account.clone();
 
         assert_eq!(
