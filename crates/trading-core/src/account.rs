@@ -33,11 +33,25 @@ impl Account {
         })
     }
 
-    pub fn cash(&self) -> f64 { self.cash }
-    pub fn positions(&self) -> &BTreeMap<String, Position> { &self.positions }
-    pub fn position(&self, symbol: &str) -> Option<&Position> { self.positions.get(symbol) }
-    pub fn open_trades(&self) -> &BTreeMap<String, OpenTrade> { &self.open_trades }
-    pub fn completed_trades(&self) -> &[CompletedTrade] { &self.completed_trades }
+    pub fn cash(&self) -> f64 {
+        self.cash
+    }
+
+    pub fn positions(&self) -> &BTreeMap<String, Position> {
+        &self.positions
+    }
+
+    pub fn position(&self, symbol: &str) -> Option<&Position> {
+        self.positions.get(symbol)
+    }
+
+    pub fn open_trades(&self) -> &BTreeMap<String, OpenTrade> {
+        &self.open_trades
+    }
+
+    pub fn completed_trades(&self) -> &[CompletedTrade] {
+        &self.completed_trades
+    }
 
     /// 开始指定交易日。重复开始同一天是幂等操作，只有进入更晚的交易日
     /// 才会释放此前买入的可卖数量。
