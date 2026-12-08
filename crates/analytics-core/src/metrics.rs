@@ -140,10 +140,10 @@ fn validate_positive_finite(
 fn validate_equity_curve(curve: &[crate::EquityPoint]) -> Result<(), AnalysisError> {
     let mut previous_date: Option<&str> = None;
     for (index, point) in curve.iter().enumerate() {
-        if point.date.trim().is_empty() {
+        if !is_valid_date(&point.date) {
             return Err(AnalysisError::InvalidEquityPoint {
                 index,
-                reason: "date 不能为空",
+                reason: "date 必须是有效的 YYYY-MM-DD 日期",
             });
         }
         if !point.equity.is_finite() || point.equity <= 0.0 {
@@ -187,13 +187,16 @@ fn validate_aligned_curves(
 
 fn validate_trades(trades: &[crate::TradeRecord]) -> Result<(), AnalysisError> {
     for (index, trade) in trades.iter().enumerate() {
-        if trade.symbol.trim().is_empty()
-            || trade.entry_date.trim().is_empty()
-            || trade.exit_date.trim().is_empty()
-        {
+        if trade.symbol.trim().is_empty() {
             return Err(AnalysisError::InvalidTrade {
                 index,
-                reason: "symbol 和交易日期不能为空",
+                reason: "symbol 不能为空",
+            });
+        }
+        if !is_valid_date(&trade.entry_date) || !is_valid_date(&trade.exit_date) {
+            return Err(AnalysisError::InvalidTrade {
+                index,
+                reason: "交易日期必须是有效的 YYYY-MM-DD 日期",
             });
         }
         if trade.exit_date < trade.entry_date {
@@ -232,8 +235,55 @@ fn validate_trades(trades: &[crate::TradeRecord]) -> Result<(), AnalysisError> {
                 reason: "金额和盈亏必须是有限数值，成交额及手续费不能为负",
             });
         }
+        let expected_pnl =
+            trade.total_sell_value - trade.total_buy_value - trade.total_fees;
+        let tolerance = 1e-8
+            * trade
+                .total_buy_value
+                .abs()
+                .max(trade.total_sell_value.abs())
+                .max(trade.total_fees.abs())
+                .max(1.0);
+        if (trade.realized_pnl - expected_pnl).abs() > tolerance {
+            return Err(AnalysisError::InvalidTrade {
+                index,
+                reason: "已实现盈亏与买卖成交额、累计手续费不一致",
+            });
+        }
     }
     Ok(())
+}
+
+fn is_valid_date(date: &str) -> bool {
+    let bytes = date.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes[..4].iter().all(u8::is_ascii_digit)
+        || !bytes[5..7].iter().all(u8::is_ascii_digit)
+        || !bytes[8..10].iter().all(u8::is_ascii_digit)
+    {
+        return false;
+    }
+
+    let Ok(year) = date[0..4].parse::<u32>() else {
+        return false;
+    };
+    let Ok(month) = date[5..7].parse::<u32>() else {
+        return false;
+    };
+    let Ok(day) = date[8..10].parse::<u32>() else {
+        return false;
+    };
+
+    let days_in_month = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if year % 400 == 0 || (year % 4 == 0 && year % 100 != 0) => 29,
+        2 => 28,
+        _ => return false,
+    };
+    day > 0 && day <= days_in_month
 }
 
 fn calculate_trade_metrics(
@@ -450,6 +500,33 @@ mod tests {
             ..empty_input()
         };
         assert!(analyze(&input, AnalysisConfig::default()).is_err());
+    }
+
+
+    #[test]
+    fn rejects_trade_records_with_inconsistent_realized_pnl() {
+        let mut invalid = trade(100.0);
+        invalid.realized_pnl = 99.0;
+        let input = AnalysisInput {
+            completed_trades: vec![invalid],
+            ..empty_input()
+        };
+        assert!(matches!(
+            analyze(&input, AnalysisConfig::default()),
+            Err(AnalysisError::InvalidTrade { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_calendar_dates_in_equity_curve() {
+        let input = AnalysisInput {
+            equity_curve: vec![point("2025-02-29", 1_010.0)],
+            ..empty_input()
+        };
+        assert!(matches!(
+            analyze(&input, AnalysisConfig::default()),
+            Err(AnalysisError::InvalidEquityPoint { .. })
+        ));
     }
 
     #[test]
