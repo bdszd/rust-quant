@@ -225,8 +225,8 @@ impl MultiAssetPortfolio {
                 .sum::<f64>()
     }
 
-    pub(crate) fn begin_day(&mut self) {
-        self.account.begin_day();
+    pub(crate) fn begin_day(&mut self, date: &str) -> Result<(), String> {
+        self.account.begin_day(date).map_err(|error| error.to_string())
     }
 
     pub(crate) fn update_prices(&mut self, prices: &BTreeMap<String, f64>) {
@@ -299,10 +299,10 @@ mod tests {
     use std::collections::BTreeMap;
     use trading_core::{Fill, Side};
 
-    fn fill(symbol: &str, side: Side, quantity: u64, price: f64) -> Fill {
+    fn fill(symbol: &str, side: Side, date: &str, quantity: u64, price: f64) -> Fill {
         Fill {
             order_id: 1,
-            date: "2025-01-02".into(),
+            date: date.into(),
             symbol: symbol.into(),
             side,
             quantity,
@@ -315,10 +315,10 @@ mod tests {
     fn single_asset_portfolio_rejects_a_second_symbol() {
         let mut portfolio = Portfolio::new(10_000.0);
         portfolio
-            .apply_fill(&fill("AAA", Side::Buy, 100, 10.0))
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0))
             .unwrap();
 
-        let result = portfolio.apply_fill(&fill("BBB", Side::Buy, 100, 20.0));
+        let result = portfolio.apply_fill(&fill("BBB", Side::Buy, "2025-01-02", 100, 20.0));
 
         assert!(result.is_err());
         assert_eq!(portfolio.position(), 100);
@@ -351,9 +351,9 @@ mod tests {
         portfolio
             .apply_fill(&fill("AAA", Side::Buy, 100, 10.0))
             .unwrap();
-        portfolio.begin_day();
+        portfolio.begin_day("2025-01-03").unwrap();
         portfolio
-            .apply_fill(&fill("AAA", Side::Sell, 100, 11.0))
+            .apply_fill(&fill("AAA", Side::Sell, "2025-01-03", 100, 11.0))
             .unwrap();
 
         let snapshot = portfolio.snapshot("2025-01-03", &BTreeMap::new());
