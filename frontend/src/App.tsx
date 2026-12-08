@@ -54,6 +54,10 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState("");
   const [authError, setAuthError] = useState("");
   const [datasets, setDatasets] = useState<Dataset[]>([]);
+  const [newDatasetName, setNewDatasetName] = useState("");
+  const [newDatasetSource, setNewDatasetSource] = useState<"csv" | "tushare">("csv");
+  const [creatingDataset, setCreatingDataset] = useState(false);
+  const [datasetNotice, setDatasetNotice] = useState("");
   const [history, setHistory] = useState<BacktestTask[]>([]);
   const [dataset, setDataset] = useState("");
   const [symbol, setSymbol] = useState("000001.SZ");
@@ -166,6 +170,31 @@ export default function App() {
     sessionStorage.removeItem("rq_session_token");
     setToken(""); setUser(null); setDatasets([]); setHistory([]);
     setResult(null); setTask(null); setPage("overview");
+  }
+
+  async function createDataset(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newDatasetName.trim();
+    if (!name) { setError("请输入数据集名称"); return; }
+    setCreatingDataset(true);
+    setError("");
+    setDatasetNotice("");
+    try {
+      const response = await fetch("/api/datasets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name, source_type: newDatasetSource })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "创建数据集失败");
+      setNewDatasetName("");
+      setDatasetNotice(`数据集“${body.name}”已创建。接下来可以向其中导入行情数据。`);
+      await refreshAll();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "创建数据集失败");
+    } finally {
+      setCreatingDataset(false);
+    }
   }
 
   async function openTask(item: BacktestTask) {
@@ -349,10 +378,28 @@ export default function App() {
           </section>
         )}
 
-        {page === "datasets" && <section className="panel">
-          <PanelTitle eyebrow="MARKET DATA" title="数据库行情数据集"/>
-          <p className="muted-copy">后端从 PostgreSQL 的行情数据表读取可用数据集。</p>
-          {datasets.length === 0 ? <Empty title="还没有可用数据集" text="请先将行情数据导入 PostgreSQL。"/> :
+        {page === "datasets" && <section className="panel dataset-manager">
+          <div className="dataset-manager-heading">
+            <PanelTitle eyebrow="MARKET DATA" title="行情数据集"/>
+            <p className="muted-copy">创建独立的数据集容器，再向其中导入 CSV 或 Tushare 行情。创建数据集本身不会自动生成行情记录。</p>
+          </div>
+          <form className="dataset-create-form" onSubmit={createDataset}>
+            <Field label="数据集名称">
+              <input value={newDatasetName} onChange={event => setNewDatasetName(event.target.value)} maxLength={120} placeholder="例如：我的 A 股日线数据" required/>
+            </Field>
+            <Field label="数据来源">
+              <select value={newDatasetSource} onChange={event => setNewDatasetSource(event.target.value as "csv" | "tushare")}>
+                <option value="csv">CSV 文件</option>
+                <option value="tushare">Tushare</option>
+              </select>
+            </Field>
+            <button className="button button-primary" type="submit" disabled={creatingDataset || !apiOnline}>
+              <Database size={15}/>{creatingDataset ? "创建中…" : "创建数据集"}
+            </button>
+          </form>
+          {datasetNotice && <div className="dataset-notice"><CheckCircle2 size={16}/>{datasetNotice}</div>}
+          <div className="dataset-list-heading"><b>已有数据集</b><span>{datasets.length} 个</span></div>
+          {datasets.length === 0 ? <Empty title="还没有可用数据集" text="创建数据集后，再导入对应的日线行情。"/> :
             <div className="data-grid">{datasets.map(item => <div className="dataset-card" key={item.id}><div className="dataset-icon"><Database size={18}/></div><div><b>{item.name}</b></div><strong>{item.rows.toLocaleString()} <small>bars</small></strong><button className="button button-ghost" onClick={() => {setDataset(item.id);setPage("new");}}>用于回测</button></div>)}</div>}
         </section>}
 
