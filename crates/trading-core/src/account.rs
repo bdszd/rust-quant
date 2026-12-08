@@ -140,11 +140,18 @@ impl Account {
             return Err(AccountError::InsufficientCash);
         }
 
-        let mut position = self.positions.get(&fill.symbol).cloned()
+        let mut position = self
+            .positions
+            .get(&fill.symbol)
+            .cloned()
             .unwrap_or_else(|| Position::new(fill.symbol.clone()));
-        let quantity = position.quantity.checked_add(fill.quantity)
+        let quantity = position
+            .quantity
+            .checked_add(fill.quantity)
             .ok_or(AccountError::QuantityOverflow)?;
-        let bought_today = position.bought_today.checked_add(fill.quantity)
+        let bought_today = position
+            .bought_today
+            .checked_add(fill.quantity)
             .ok_or(AccountError::QuantityOverflow)?;
         let old_cost = position.average_cost * position.quantity as f64;
         let combined_cost = old_cost + total_cost;
