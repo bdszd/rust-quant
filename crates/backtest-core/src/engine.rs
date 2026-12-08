@@ -116,7 +116,7 @@ where
 
     for (index, bar) in bars.iter().enumerate() {
         // 新交易日开始：释放上一交易日买入的可卖数量。
-        portfolio.begin_day();
+        portfolio.begin_day(&bar.date).expect("回测交易日切换失败");
         // 只执行上一根 Bar 产生的信号；A 股当日买入后，最早只能在下一交易日卖出。
         let execution_price = match config.execution_mode {
             ExecutionMode::NextOpen => bar.open,
@@ -190,7 +190,7 @@ pub fn run_portfolio<S: crate::strategy::PortfolioStrategy>(
         let bars = data
             .bars_on(date)
             .ok_or_else(|| format!("交易日历缺少行情映射：{date}"))?;
-        portfolio.begin_day();
+        portfolio.begin_day(date)?;
 
         execution.execute_targets(
             &mut portfolio,
