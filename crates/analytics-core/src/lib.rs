@@ -10,6 +10,6 @@ mod model;
 pub use error::AnalysisError;
 pub use metrics::analyze;
 pub use model::{
-    AnalysisConfig, AnalysisInput, BenchmarkInput, EquityPoint, PerformanceReport,
-    ReturnMetrics, RiskMetrics, TradeMetrics, TradeRecord,
+    AnalysisConfig, AnalysisInput, BenchmarkInput, EquityPoint, PerformanceReport, ReturnMetrics,
+    RiskMetrics, TradeMetrics, TradeRecord,
 };
