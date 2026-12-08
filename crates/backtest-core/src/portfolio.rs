@@ -331,7 +331,7 @@ mod tests {
     fn single_asset_snapshot_uses_consistent_position_and_performance() {
         let mut portfolio = Portfolio::new(10_000.0);
         portfolio
-            .apply_fill(&fill("AAA", Side::Buy, 100, 10.0))
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0))
             .unwrap();
 
         let first = portfolio.snapshot("2025-01-02", 11.0);
@@ -374,7 +374,7 @@ mod tests {
             .apply_fill(&fill("AAA", Side::Buy, 100, 10.0))
             .unwrap();
         portfolio
-            .apply_fill(&fill("BBB", Side::Buy, 100, 20.0))
+            .apply_fill(&fill("BBB", Side::Buy, "2025-01-02", 100, 20.0))
             .unwrap();
 
         let first_closes = BTreeMap::from([("AAA".to_string(), 11.0), ("BBB".to_string(), 21.0)]);
