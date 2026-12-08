@@ -432,7 +432,9 @@ mod tests {
     fn advancing_trading_day_unlocks_prior_day_buys_exactly_once() {
         let mut account = Account::new(10_000.0).unwrap();
         account.begin_day("2025-01-02").unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0))
+            .unwrap();
 
         account.begin_day("2025-01-03").unwrap();
         assert_eq!(account.position("AAA").unwrap().sellable_quantity, 100);
