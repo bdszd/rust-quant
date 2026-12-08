@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/analytics-core",
     "crates/backtest-core",
     "crates/trading-core",
     "crates/market-data",
