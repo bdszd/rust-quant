@@ -407,3 +407,197 @@ td { font-size: 13px; padding: 14px 12px; }
 @media(max-width:1000px){.landing-hero{grid-template-columns:1fr 1fr;gap:25px;padding-top:60px}.hero-copy h1{font-size:clamp(39px,5vw,56px)}.market-window{padding:17px}.floating-note{right:-4px}.workflow-inner{gap:45px}}
 @media(max-width:760px){.site-nav{padding:16px 22px}.site-links{display:none}.landing-hero{grid-template-columns:1fr;padding:62px 24px 55px}.hero-copy{max-width:650px}.hero-copy h1{font-size:clamp(42px,9vw,62px)}.hero-visual{min-height:380px;margin-top:10px}.market-window{width:min(100%,570px)}.floating-note{right:0;bottom:8px}.landing-section{padding:72px 24px}.section-intro{display:block}.section-intro>p{margin-top:17px}.capability-grid{grid-template-columns:1fr}.capability-card{min-height:0}.capability-card p{min-height:0}.workflow-inner{grid-template-columns:1fr;gap:25px;padding:68px 24px}.principles-section{grid-template-columns:1fr;gap:28px;padding:70px 24px}.site-footer{flex-wrap:wrap;padding:22px 24px}.landing-strip{gap:12px;font-size:8px}}
 @media(max-width:460px){.site-nav{padding:14px 16px}.site-brand small{font-size:8px}.site-actions{gap:9px}.site-login{font-size:12px}.site-register{gap:6px;padding:10px 11px;font-size:11px}.landing-hero{padding:48px 18px 45px}.hero-copy h1{letter-spacing:-2px}.hero-description{font-size:13px}.hero-assurance{gap:12px}.hero-assurance span{font-size:10px}.hero-visual{min-height:315px}.market-window{padding:13px}.window-metrics>div{padding:9px 7px}.window-metrics b{font-size:16px}.visual-chart{height:112px}.floating-note{right:0;bottom:0;padding:9px 11px}.floating-note b{font-size:9px}.floating-note small{font-size:8px}.landing-strip{padding:16px 12px}.landing-cta{padding:58px 18px}}
+
+
+/* Unified visual system: carry the landing-page palette into the workspace and auth. */
+:root {
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+  color: #20352a;
+  background: #f4f5ef;
+  font-size: 16px;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+body { background: #f4f5ef; color: #20352a; }
+.app-shell { background: #f4f5ef; color: #20352a; }
+.sidebar {
+  background: #17372c;
+  border-right: 1px solid #244638;
+  color: #eef3e9;
+}
+.brand-mark { background: #c7ef83; color: #17372c; }
+.brand b { color: #f2f5ed; font-family: "DM Sans","Noto Sans SC",sans-serif; font-size: 15px; }
+.brand small { color: #b4c6b8; font: 11px "DM Sans","Noto Sans SC",sans-serif; letter-spacing: .7px; }
+.nav-caption { color: #b5c7b8; font: 12px "DM Sans","Noto Sans SC",sans-serif; letter-spacing: 0; }
+.nav-item { color: #d1ded3; font-size: 14px; border-radius: 8px; }
+.nav-item:hover { background: #234638; }
+.nav-item.active { color: #17372c; background: #c7ef83; border-color: #c7ef83; }
+.sidebar-bottom { border-color: #426052; }
+.sidebar-bottom b { color: #f1f5ed; font-size: 13px; }
+.sidebar-bottom small { color: #b5c7b8; font-size: 12px; }
+.status-dot { background: #d69b63; }
+.status-dot.online { background: #c7ef83; box-shadow: 0 0 10px #c7ef8340; }
+.main-area { color: #20352a; }
+.topbar { margin-bottom: 25px; }
+.topbar .eyebrow, .topbar p { display: none; }
+.topbar h1 { color: #172a21; font-size: 30px; font-weight: 600; letter-spacing: -1px; }
+.button { border-radius: 7px; font-family: "DM Sans","Noto Sans SC",sans-serif; font-size: 13px; }
+.button-ghost { color: #31483b; background: #fbfcf8; border-color: #d5dfd2; }
+.button-ghost:hover { background: #eaf1e4; }
+.button-primary { color: #f5f8ef; background: #17372c; border-color: #17372c; }
+.button-primary:hover:not(:disabled) { background: #28513e; }
+.panel, .metric-card {
+  color: #20352a;
+  background: #fbfcf8;
+  border: 1px solid #dce3d8;
+  border-radius: 10px;
+  box-shadow: 0 5px 20px #243b2808;
+}
+.panel-title { margin-bottom: 18px; }
+.panel-title .kicker { display: none; }
+.panel-title h2 { margin: 0; color: #1b3025; font-size: 20px; font-weight: 600; }
+.field > span { color: #40574a; font-size: 14px; }
+.field input, .field select {
+  color: #20352a;
+  background: #fffefa;
+  border: 1px solid #cfdacb;
+  border-radius: 7px;
+  font-family: "DM Sans","Noto Sans SC",sans-serif;
+  font-size: 14px;
+}
+.field input::placeholder { color: #99a69a; }
+.field input:focus, .field select:focus { border-color: #6d9558; box-shadow: 0 0 0 3px #8caf6c20; }
+.field small, .dataset-hint { color: #718076; font-size: 12px; line-height: 1.65; }
+.dataset-hint svg { color: #64894e; }
+.segmented button {
+  color: #53685a;
+  background: #f4f6f0;
+  border-color: #d5dfd2;
+  font-size: 13px;
+}
+.segmented button.chosen { color: #17372c; background: #e7efdf; border-color: #789b62; }
+.strategy-description, .note-box {
+  color: #617268;
+  background: #f1f4ec;
+  border-color: #dce3d8;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.guidance-panel h2 { color: #1b3025; }
+.guidance-panel > p, .muted-copy { color: #718076; font-size: 13px; line-height: 1.85; }
+.illustration, .empty-icon { color: #527a43; background: #eaf1e2; border-color: #dce7d4; }
+.flow { color: #53685a; font-size: 13px; }
+.flow i { background: #b8c8b3; }
+.welcome-panel { background: #e7eddf; border-color: #dce3d8; }
+.welcome-panel h2 { color: #17372c; }
+.welcome-panel p { color: #617268; font-size: 14px; }
+.quick-stats div { border-color: #dce3d8; }
+.quick-stats span { color: #718076; font-size: 13px; }
+.quick-stats b { color: #1b3025; }
+.recent-row { color: #20352a; border-color: #dce3d8; }
+.recent-row:hover { background: #f1f4ec; }
+.recent-row b { font-size: 14px; }
+.recent-row small { color: #718076; font: 12px "DM Sans","Noto Sans SC",sans-serif; }
+.dataset-card, .compare-picker label {
+  color: #20352a;
+  background: #fbfcf8;
+  border-color: #dce3d8;
+}
+.dataset-icon { color: #527a43; background: #eaf1e2; }
+.dataset-card b, .dataset-card > strong { color: #263d30; font: 600 14px "DM Sans","Noto Sans SC",sans-serif; }
+.dataset-card div:nth-child(2) small, .dataset-card > strong small { color: #718076; font: 12px "DM Sans","Noto Sans SC",sans-serif; }
+table th { color: #65766b; border-color: #dce3d8; font: 600 12px "DM Sans","Noto Sans SC",sans-serif; }
+table td { color: #40574a; border-color: #e4e9e0; font-size: 13px; }
+.text-button { color: #31583d; border-color: #b7cba9; font-size: 12px; }
+.compare-picker label { font-size: 13px; }
+.compare-picker input { accent-color: #527a43; }
+.table-sub { color: #718076; font: 11px "DM Sans","Noto Sans SC",sans-serif; }
+.empty-state b { color: #263d30; font-size: 15px; }
+.empty-state p { color: #718076; font-size: 13px; line-height: 1.8; }
+.report-heading h2 { color: #1b3025; font-size: 23px; }
+.report-heading h2 small { color: #718076; font: 12px "DM Sans","Noto Sans SC",sans-serif; }
+.metric-card { background: #fbfcf8; }
+.metric-top { color: #617268; font-size: 13px; }
+.metric-card > strong { color: #1b3025; }
+.metric-card > small { color: #718076; font-size: 12px; }
+.chart-labels, .chart-dates { color: #718076; font-size: 12px; }
+.positive { color: #477b3d !important; }
+.negative { color: #b65e50 !important; }
+.state-badge { font: 600 11px "DM Sans","Noto Sans SC",sans-serif; }
+.state-badge.succeeded { color: #3f7137; background: #e6f0df; }
+.state-badge.failed { color: #a44f45; background: #f7e9e5; }
+.state-badge.running { color: #8a682e; background: #f4eedc; }
+.state-badge.queued { color: #52685a; background: #edf1e9; }
+.alert { color: #994c42; background: #f8ebe7; border-color: #ebd0c9; font-size: 13px; }
+.user-chip { background: #fbfcf8; border-color: #dce3d8; }
+.user-chip b { color: #263d30; font-size: 13px; }
+.user-chip small { color: #718076; font-size: 12px; }
+.user-avatar { color: #31583d; background: #eaf1e2; }
+footer { color: #718076; }
+
+/* Authentication uses the same light surface and forest-green controls. */
+.auth-page { background: #f4f5ef; color: #20352a; }
+.auth-card { color: #20352a; }
+.auth-brand { margin-bottom: 38px; }
+.auth-brand b { color: #17372c; font-family: "DM Sans","Noto Sans SC",sans-serif; font-size: 15px; }
+.auth-brand small { color: #718076; font: 11px "DM Sans","Noto Sans SC",sans-serif; }
+.auth-card .kicker { color: #718076; font: 11px "DM Sans","Noto Sans SC",sans-serif; letter-spacing: .6px; }
+.auth-card h1 { color: #17372c; }
+.auth-description { color: #718076; font-size: 14px; }
+.auth-card .field { margin-top: 19px; }
+.auth-card .field > span { color: #40574a; }
+.auth-card .field input { background: #fffefa; color: #20352a; border-color: #cfdacb; }
+.auth-card .field input:focus { border-color: #6d9558; box-shadow: 0 0 0 3px #8caf6c20; }
+.auth-submit { color: #f5f8ef; background: #17372c; border-color: #17372c; }
+.auth-switch { color: #718076; font-size: 13px; }
+.auth-switch button { color: #477b3d; font-size: 13px; }
+.auth-back { color: #617268; font-size: 13px; }
+.auth-back:hover { color: #31583d; }
+.auth-notice { color: #3f7137; background: #eaf2e4; border-color: #d0e0c5; font-size: 13px; }
+.auth-aside {
+  border-left-color: #dce3d8;
+  background: radial-gradient(circle at 70% 30%,#dce9c9 0,#e9eee1 48%,#f4f5ef 78%);
+  color: #17372c;
+}
+.auth-orbit { color: #527a43; background: #edf3e7; border-color: #cbd9c3; box-shadow: 0 0 80px #8caf6c20; }
+.auth-aside .kicker { color: #64766b; }
+.auth-aside h2 { color: #17372c; }
+.auth-aside > p { color: #617268; font-size: 14px; }
+.auth-points { color: #40574a; font-size: 13px; }
+.auth-points svg { color: #64894e; }
+.auth-loading { color: #17372c; background: #f4f5ef; font-family: "DM Sans","Noto Sans SC",sans-serif; }
+.auth-loading span { color: #718076; font-size: 13px; }
+
+/* Password visibility control */
+.password-field { position: relative; }
+.password-field input { padding-right: 46px !important; }
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 6px;
+  color: #718076;
+  background: transparent;
+}
+.password-toggle:hover { color: #31583d; background: #eaf1e2; }
+
+/* Reduce decorative micro-labels and give Chinese copy comfortable rhythm. */
+.app-shell .kicker, .app-shell .eyebrow { font-family: "DM Sans","Noto Sans SC",sans-serif; font-size: 11px; letter-spacing: .4px; }
+.app-shell .nav-caption { letter-spacing: 0; }
+.app-shell .task-state { color: #718076; font: 12px "DM Sans","Noto Sans SC",sans-serif; }
+.app-shell .metric-top, .app-shell .metric-card > small { font-family: "DM Sans","Noto Sans SC",sans-serif; }
+@media(max-width:620px) {
+  .sidebar { background: #17372c; border-bottom-color: #426052; }
+  .nav-item { color: #d1ded3; }
+  .nav-item.active { color: #17372c; }
+  .sidebar-bottom b { color: #f1f5ed; }
+  .sidebar-bottom small { color: #b5c7b8; }
+  .main-area { background: #f4f5ef; }
+}
