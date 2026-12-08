@@ -631,11 +631,33 @@ function Metric({label,value,detail,icon,positive}:{label:string;value:string;de
   return <div className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong className={positive === undefined ? "" : positive ? "positive" : "negative"}>{value}</strong><small>{detail}</small></div>;
 }
 function LineChart({values,dates,format,zeroBased=false}:{values:number[];dates:string[];format:(n:number)=>string;zeroBased?:boolean}) {
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   if (values.length < 2) return <Empty title="数据点不足" text="至少需要两个交易日才能绘制曲线。"/>;
   const min = zeroBased ? Math.min(0,...values) : Math.min(...values);
   const max = Math.max(...values);
   const range = max - min || 1;
-  const coords = values.map((v,i) => `${(i/(values.length-1))*1000},${90-((v-min)/range)*80}`);
-  const path = coords.join(" ");
-  return <><div className="chart-labels"><span>{format(max)}</span><span>{format(min)}</span></div><svg className="line-chart" viewBox="0 0 1000 100" preserveAspectRatio="none" shapeRendering="geometricPrecision"><line x1="0" y1="10" x2="1000" y2="10"/><line x1="0" y1="50" x2="1000" y2="50"/><line x1="0" y1="90" x2="1000" y2="90"/><polyline points={path}/></svg><div className="chart-dates"><span>{dates[0]}</span><span>{dates[dates.length-1]}</span></div></>;
+  const pointX = (index:number) => (index/(values.length-1))*1000;
+  const pointY = (value:number) => 90-((value-min)/range)*80;
+  const path = values.map((value,index) => `${pointX(index)},${pointY(value)}`).join(" ");
+  const activeX = hoverIndex === null ? 0 : pointX(hoverIndex);
+  const activeY = hoverIndex === null ? 0 : pointY(values[hoverIndex]);
+  return <div className="chart-visual">
+    <div className="chart-labels"><span>{format(max)}</span><span>{format(min)}</span></div>
+    {hoverIndex !== null && <div className="chart-hover-readout"><b>{dates[hoverIndex]}</b><strong>{format(values[hoverIndex])}</strong><span>{hoverIndex+1} / {values.length}</span></div>}
+    <svg className="line-chart" viewBox="0 0 1000 100" preserveAspectRatio="none" shapeRendering="geometricPrecision"
+      onMouseMove={event => {
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const ratio = Math.max(0,Math.min(1,(event.clientX-bounds.left)/bounds.width));
+        setHoverIndex(Math.round(ratio*(values.length-1)));
+      }}
+      onMouseLeave={() => setHoverIndex(null)}>
+      <line x1="0" y1="10" x2="1000" y2="10"/><line x1="0" y1="50" x2="1000" y2="50"/><line x1="0" y1="90" x2="1000" y2="90"/>
+      <polyline points={path}/>
+      {hoverIndex !== null && <>
+        <line className="chart-crosshair" x1={activeX} y1="5" x2={activeX} y2="95"/>
+        <circle className="chart-hover-point" cx={activeX} cy={activeY} r="2.2"/>
+      </>}
+    </svg>
+    <div className="chart-dates"><span>{dates[0]}</span><span>{dates[dates.length-1]}</span></div>
+  </div>;
 }
