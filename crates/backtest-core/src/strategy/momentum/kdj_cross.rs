@@ -14,8 +14,6 @@ pub struct KdjCrossStrategy {
     oversold: f64,
     overbought: f64,
     ranges: VecDeque<(f64, f64)>,
-    previous_k: Option<f64>,
-    previous_d: Option<f64>,
     k: f64,
     d: f64,
 }
@@ -38,8 +36,6 @@ impl KdjCrossStrategy {
             oversold,
             overbought,
             ranges: VecDeque::with_capacity(period),
-            previous_k: None,
-            previous_d: None,
             k: 50.0,
             d: 50.0,
         }
@@ -59,8 +55,6 @@ impl KdjCrossStrategy {
 
     fn reset(&mut self) {
         self.ranges.clear();
-        self.previous_k = None;
-        self.previous_d = None;
         self.k = 50.0;
         self.d = 50.0;
     }
@@ -100,28 +94,22 @@ impl KdjCrossStrategy {
             return Signal::Hold;
         }
 
+        // 必须用紧邻上一根有效 K 线的 K/D 判断交叉，不能延迟一根。
         let previous_k = self.k;
         let previous_d = self.d;
         self.k = (2.0 * self.k + rsv) / 3.0;
         self.d = (2.0 * self.d + self.k) / 3.0;
 
-        let signal = match (self.previous_k, self.previous_d) {
-            (Some(old_k), Some(old_d))
-                if old_k <= old_d && self.k > self.d && self.k <= self.oversold =>
-            {
-                Signal::Buy
-            }
-            (Some(old_k), Some(old_d))
-                if old_k >= old_d && self.k < self.d && self.k >= self.overbought =>
-            {
-                Signal::Sell
-            }
-            _ => Signal::Hold,
-        };
-
-        self.previous_k = Some(previous_k);
-        self.previous_d = Some(previous_d);
-        signal
+        if previous_k <= previous_d && self.k > self.d && self.k <= self.oversold {
+            Signal::Buy
+        } else if previous_k >= previous_d
+            && self.k < self.d
+            && self.k >= self.overbought
+        {
+            Signal::Sell
+        } else {
+            Signal::Hold
+        }
     }
 }
 
