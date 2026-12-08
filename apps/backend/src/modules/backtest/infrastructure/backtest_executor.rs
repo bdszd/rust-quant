@@ -5,8 +5,9 @@ use crate::modules::backtest::{
 use crate::observability::metrics::Metrics;
 use async_trait::async_trait;
 use backtest_core::{
-    BacktestConfig, Bar, BuyAndHoldStrategy, ExecutionMode as CoreExecutionMode, SmaCrossStrategy,
-    Strategy, run,
+    AtrBreakoutStrategy, BacktestConfig, Bar, BollingerReentryStrategy, BuyAndHoldStrategy,
+    DonchianBreakoutStrategy, ExecutionMode as CoreExecutionMode, KdjCrossStrategy,
+    RocMomentumStrategy, RsiReversalStrategy, SmaCrossStrategy, run, run_with_indicators,
 };
 use market_data::{MarketDataRepository, QueryRequest, Symbol};
 use rust_decimal::prelude::ToPrimitive;
@@ -35,12 +36,10 @@ pub fn validate_bars(bars: &[Bar]) -> Result<(), String> {
         if !valid {
             return Err(format!("第 {} 条行情数据不合法，请检查 OHLC", index + 1));
         }
-
         if index > 0 && bars[index - 1].date >= bar.date {
             return Err(format!("第 {} 条行情日期没有严格递增", index + 1));
         }
     }
-
     Ok(())
 }
 
@@ -50,31 +49,12 @@ fn to_engine_bars(rows: Vec<market_data::DailyBar>) -> Result<Vec<Bar>, String> 
             Ok(Bar {
                 symbol: row.symbol.to_string(),
                 date: row.trade_date,
-                open: row
-                    .open
-                    .to_f64()
-                    .ok_or_else(|| "开盘价无法转换为 f64".to_string())?,
-                high: row
-                    .high
-                    .to_f64()
-                    .ok_or_else(|| "最高价无法转换为 f64".to_string())?,
-                low: row
-                    .low
-                    .to_f64()
-                    .ok_or_else(|| "最低价无法转换为 f64".to_string())?,
-                close: row
-                    .close
-                    .to_f64()
-                    .ok_or_else(|| "收盘价无法转换为 f64".to_string())?,
+                open: row.open.to_f64().ok_or_else(|| "开盘价无法转换为 f64".to_string())?,
+                high: row.high.to_f64().ok_or_else(|| "最高价无法转换为 f64".to_string())?,
+                low: row.low.to_f64().ok_or_else(|| "最低价无法转换为 f64".to_string())?,
+                close: row.close.to_f64().ok_or_else(|| "收盘价无法转换为 f64".to_string())?,
                 volume: row.volume as f64,
-                amount: row
-                    .amount
-                    .map(|value| {
-                        value
-                            .to_f64()
-                            .ok_or_else(|| "成交额无法转换为 f64".to_string())
-                    })
-                    .transpose()?,
+                amount: row.amount.map(|value| value.to_f64().ok_or_else(|| "成交额无法转换为 f64".to_string())).transpose()?,
             })
         })
         .collect()
@@ -90,14 +70,6 @@ fn execute_loaded_bars(
     validate_bars(&bars)?;
     metrics.record_duration("data_validate", validate_started.elapsed());
 
-    let mut strategy: Box<dyn Strategy> = match &config.strategy {
-        StrategyConfig::SmaCross {
-            short_window,
-            long_window,
-        } => Box::new(SmaCrossStrategy::new(*short_window, *long_window)),
-        StrategyConfig::BuyAndHold => Box::new(BuyAndHoldStrategy::new()),
-    };
-
     let backtest_config = BacktestConfig {
         initial_cash: config.initial_cash,
         commission_rate: config.commission_rate,
@@ -106,32 +78,65 @@ fn execute_loaded_bars(
         stamp_duty_rate: config.stamp_duty_rate,
         min_commission: config.min_commission,
         execution_mode: match config.execution_mode {
-            crate::modules::backtest::domain::ExecutionMode::NextOpen => {
-                CoreExecutionMode::NextOpen
-            }
-            crate::modules::backtest::domain::ExecutionMode::NextClose => {
-                CoreExecutionMode::NextClose
-            }
+            crate::modules::backtest::domain::ExecutionMode::NextOpen => CoreExecutionMode::NextOpen,
+            crate::modules::backtest::domain::ExecutionMode::NextClose => CoreExecutionMode::NextClose,
         },
     };
 
-    let engine_started = Instant::now();
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run(&bars, strategy.as_mut(), &backtest_config)
-    }))
-    .map_err(|_| "回测引擎执行失败，请检查数据与配置".to_string())?;
-    metrics.record_duration("engine_execute", engine_started.elapsed());
+    let (result, strategy_name, short_window, long_window) = {
+        let engine_started = Instant::now();
+        let executed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let result = match &config.strategy {
+                StrategyConfig::SmaCross { short_window, long_window } => {
+                    let mut strategy = SmaCrossStrategy::new(*short_window, *long_window);
+                    Ok(run(&bars, &mut strategy, &backtest_config))
+                }
+                StrategyConfig::BuyAndHold => {
+                    let mut strategy = BuyAndHoldStrategy::new();
+                    Ok(run(&bars, &mut strategy, &backtest_config))
+                }
+                StrategyConfig::RsiReversal { period, oversold, overbought } => {
+                    let mut strategy = RsiReversalStrategy::new(*period, *oversold, *overbought);
+                    run_with_indicators(&bars, &mut strategy, &backtest_config).map_err(|e| e.to_string())
+                }
+                StrategyConfig::BollingerReentry { window, multiplier } => {
+                    let mut strategy = BollingerReentryStrategy::new(*window, *multiplier);
+                    run_with_indicators(&bars, &mut strategy, &backtest_config).map_err(|e| e.to_string())
+                }
+                StrategyConfig::AtrBreakout { period, multiplier } => {
+                    let mut strategy = AtrBreakoutStrategy::new(*period, *multiplier);
+                    run_with_indicators(&bars, &mut strategy, &backtest_config).map_err(|e| e.to_string())
+                }
+                StrategyConfig::RocMomentum { period } => {
+                    let mut strategy = RocMomentumStrategy::new(*period);
+                    run_with_indicators(&bars, &mut strategy, &backtest_config).map_err(|e| e.to_string())
+                }
+                StrategyConfig::KdjCross { period, oversold, overbought } => {
+                    let mut strategy = KdjCrossStrategy::new(*period, *oversold, *overbought);
+                    run_with_indicators(&bars, &mut strategy, &backtest_config).map_err(|e| e.to_string())
+                }
+                StrategyConfig::DonchianBreakout { window } => {
+                    let mut strategy = DonchianBreakoutStrategy::new(*window);
+                    run_with_indicators(&bars, &mut strategy, &backtest_config).map_err(|e| e.to_string())
+                }
+            }?;
+            Ok::<_, String>(result)
+        }))
+        .map_err(|_| "回测引擎执行失败，请检查数据与配置".to_string())??;
+        metrics.record_duration("engine_execute", engine_started.elapsed());
 
-    let (strategy_name, short_window, long_window) = match config.strategy {
-        StrategyConfig::SmaCross {
-            short_window,
-            long_window,
-        } => (
-            "sma_cross".to_string(),
-            Some(short_window),
-            Some(long_window),
-        ),
-        StrategyConfig::BuyAndHold => ("buy_and_hold".to_string(), None, None),
+        let (name, short, long) = match &config.strategy {
+            StrategyConfig::SmaCross { short_window, long_window } =>
+                ("sma_cross", Some(*short_window), Some(*long_window)),
+            StrategyConfig::BuyAndHold => ("buy_and_hold", None, None),
+            StrategyConfig::RsiReversal { .. } => ("rsi_reversal", None, None),
+            StrategyConfig::BollingerReentry { .. } => ("bollinger_reentry", None, None),
+            StrategyConfig::AtrBreakout { .. } => ("atr_breakout", None, None),
+            StrategyConfig::RocMomentum { .. } => ("roc_momentum", None, None),
+            StrategyConfig::KdjCross { .. } => ("kdj_cross", None, None),
+            StrategyConfig::DonchianBreakout { .. } => ("donchian_breakout", None, None),
+        };
+        (executed, name.to_string(), short, long)
     };
 
     Ok(BacktestRunResult::from_engine(
@@ -152,10 +157,7 @@ pub struct BacktestCoreExecutor {
 
 impl BacktestCoreExecutor {
     pub fn new(market_data: Arc<dyn MarketDataRepository>, metrics: Arc<Metrics>) -> Self {
-        Self {
-            market_data,
-            metrics,
-        }
+        Self { market_data, metrics }
     }
 }
 
@@ -167,11 +169,7 @@ impl BacktestExecutor for BacktestCoreExecutor {
         config: BacktestJobConfig,
     ) -> Result<BacktestRunResult, String> {
         let symbol = Symbol::new(
-            config
-                .symbols
-                .first()
-                .ok_or_else(|| "symbols 不能为空".to_string())?
-                .clone(),
+            config.symbols.first().ok_or_else(|| "symbols 不能为空".to_string())?.clone(),
         )
         .map_err(|error| format!("标的代码无效：{error}"))?;
 
@@ -183,13 +181,9 @@ impl BacktestExecutor for BacktestCoreExecutor {
         };
 
         let load_started = Instant::now();
-        let rows = self
-            .market_data
-            .query_daily_bars(&query)
-            .await
+        let rows = self.market_data.query_daily_bars(&query).await
             .map_err(|error| format!("从 PostgreSQL 查询行情失败：{error}"))?;
-        self.metrics
-            .record_duration("data_load", load_started.elapsed());
+        self.metrics.record_duration("data_load", load_started.elapsed());
 
         let bars = to_engine_bars(rows)?;
         let metrics = self.metrics.clone();
