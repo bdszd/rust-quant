@@ -407,7 +407,6 @@ mod tests {
         assert_eq!(account.open_trades()["AAA"].entry_date, "2025-01-06");
     }
 
-
     #[test]
     fn beginning_the_same_day_twice_does_not_unlock_same_day_buys() {
         let mut account = Account::new(10_000.0).unwrap();
