@@ -960,3 +960,46 @@ body {
   background: #718675;
   border-color: #718675;
 }
+
+
+/* Dataset creation panel */
+.app-shell .dataset-manager-heading { margin-bottom: 22px; }
+.app-shell .dataset-manager-heading .muted-copy { max-width: 760px; margin: 8px 0 0; }
+.app-shell .dataset-create-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(160px, 220px) auto;
+  align-items: end;
+  gap: 16px;
+  padding: 18px;
+  margin: 0 0 26px;
+  background: #f7f9f6;
+  border: 1px solid #e1e7df;
+  border-radius: 8px;
+}
+.app-shell .dataset-create-form .field { margin: 0; }
+.app-shell .dataset-create-form > button { min-height: 42px; white-space: nowrap; }
+.app-shell .dataset-notice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: -10px 0 22px;
+  padding: 11px 13px;
+  color: #526b58;
+  background: #edf2ec;
+  border: 1px solid #dce6da;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.app-shell .dataset-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 14px;
+  color: #46564a;
+  font-size: 14px;
+}
+.app-shell .dataset-list-heading span { color: #87938a; font-size: 12px; }
+@media (max-width: 720px) {
+  .app-shell .dataset-create-form { grid-template-columns: 1fr; }
+  .app-shell .dataset-create-form > button { width: 100%; }
+}
