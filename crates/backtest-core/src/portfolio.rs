@@ -371,7 +371,7 @@ mod tests {
     fn multi_asset_snapshot_updates_prices_and_tracks_performance() {
         let mut portfolio = MultiAssetPortfolio::new(10_000.0);
         portfolio
-            .apply_fill(&fill("AAA", Side::Buy, 100, 10.0))
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0))
             .unwrap();
         portfolio
             .apply_fill(&fill("BBB", Side::Buy, "2025-01-02", 100, 20.0))
