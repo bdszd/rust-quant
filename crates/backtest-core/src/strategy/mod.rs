@@ -22,10 +22,11 @@ pub use core::{
 // 按策略类别导出。
 pub use baseline::BuyAndHoldStrategy;
 pub use portfolio::FixedWeightStrategy;
-pub use trend::{EmaCrossStrategy, MacdCrossStrategy, SmaCrossStrategy};
+pub use trend::{
+    DonchianBreakoutStrategy, EmaCrossStrategy, MacdCrossStrategy, SmaCrossStrategy,
+};
 
 // 兼容原有调用路径，避免现有用户代码立即失效。
-
 pub use mean_reversion::BollingerReentryStrategy;
-pub use momentum::RsiReversalStrategy;
+pub use momentum::{KdjCrossStrategy, RocMomentumStrategy, RsiReversalStrategy};
 pub use volatility::AtrBreakoutStrategy;
