@@ -522,7 +522,9 @@ mod tests {
     #[test]
     fn failed_sell_does_not_change_account_state() {
         let mut account = Account::new(10_000.0).unwrap();
-        account.apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0)).unwrap();
+        account
+            .apply_fill(&fill("AAA", Side::Buy, "2025-01-02", 100, 10.0, 0.0))
+            .unwrap();
         account.begin_day("2025-01-03").unwrap();
         let before = account.clone();
         assert!(
