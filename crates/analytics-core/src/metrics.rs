@@ -489,7 +489,6 @@ mod tests {
         assert!(analyze(&input, AnalysisConfig::default()).is_err());
     }
 
-
     #[test]
     fn rejects_trade_records_with_inconsistent_realized_pnl() {
         let mut invalid = trade(100.0);
