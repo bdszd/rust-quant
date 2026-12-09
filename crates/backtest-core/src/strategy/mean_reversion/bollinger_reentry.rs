@@ -59,7 +59,13 @@ impl IndicatorStrategy for BollingerReentryStrategy {
         };
 
         let previous_close = self.previous_close.replace(bar.close);
-        let (Some(previous_close), Some(lower_now), Some(upper_now), Some(lower_previous), Some(upper_previous)) = (
+        let (
+            Some(previous_close),
+            Some(lower_now),
+            Some(upper_now),
+            Some(lower_previous),
+            Some(upper_previous),
+        ) = (
             previous_close,
             indicators.bollinger_lower_value(&request, 0),
             indicators.bollinger_upper_value(&request, 0),
