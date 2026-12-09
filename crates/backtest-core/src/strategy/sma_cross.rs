@@ -1,10 +1,6 @@
 use super::{IndicatorStrategy, Signal, Strategy};
 use crate::data::Bar;
-use crate::indicators::{
-    core::IndicatorRequest,
-    sma,
-    IndicatorView,
-};
+use crate::indicators::{IndicatorView, core::IndicatorRequest, sma};
 
 pub struct SmaCrossStrategy {
     short_window: usize,
