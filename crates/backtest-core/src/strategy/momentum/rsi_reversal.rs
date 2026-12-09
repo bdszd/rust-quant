@@ -49,7 +49,9 @@ impl RsiReversalStrategy {
 
 impl IndicatorStrategy for RsiReversalStrategy {
     fn indicator_requests(&self) -> Vec<IndicatorRequest> {
-        vec![IndicatorRequest::Rsi { period: self.period }]
+        vec![IndicatorRequest::Rsi {
+            period: self.period,
+        }]
     }
 
     fn on_bar_with_indicators(
