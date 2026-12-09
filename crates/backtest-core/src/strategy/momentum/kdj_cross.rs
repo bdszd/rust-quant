@@ -81,8 +81,16 @@ impl KdjCrossStrategy {
             return Signal::Hold;
         }
 
-        let highest = self.ranges.iter().map(|(high, _)| *high).fold(f64::NEG_INFINITY, f64::max);
-        let lowest = self.ranges.iter().map(|(_, low)| *low).fold(f64::INFINITY, f64::min);
+        let highest = self
+            .ranges
+            .iter()
+            .map(|(high, _)| *high)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let lowest = self
+            .ranges
+            .iter()
+            .map(|(_, low)| *low)
+            .fold(f64::INFINITY, f64::min);
         let range = highest - lowest;
         let rsv = if range.abs() <= f64::EPSILON {
             50.0
