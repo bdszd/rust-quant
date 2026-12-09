@@ -129,7 +129,10 @@ fn validate_config(config: &BacktestJobConfig) -> Result<(), String> {
     }
 
     match &config.strategy {
-        StrategyConfig::SmaCross { short_window, long_window } => {
+        StrategyConfig::SmaCross {
+            short_window,
+            long_window,
+        } => {
             if *short_window == 0 {
                 return Err("短期均线窗口必须大于 0".to_string());
             }
