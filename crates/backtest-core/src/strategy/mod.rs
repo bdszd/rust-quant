@@ -11,13 +11,7 @@ mod buy_and_hold;
 mod sma_cross;
 
 // 新模块化路径。
-pub use core::{
-    IndicatorStrategy,
-    PortfolioStrategy,
-    Signal,
-    Strategy,
-    TargetWeight,
-};
+pub use core::{IndicatorStrategy, PortfolioStrategy, Signal, Strategy, TargetWeight};
 
 // 按策略类别导出。
 pub use baseline::BuyAndHoldStrategy;
