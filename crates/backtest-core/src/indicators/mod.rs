@@ -12,8 +12,6 @@ pub mod volume;
 pub mod sma;
 
 pub use calculator::{IndicatorCalculator, IndicatorView, MacdLine};
-pub use core::{
-    Indicator, IndicatorError, IndicatorOutput, IndicatorRequest, IndicatorSeries,
-};
+pub use core::{Indicator, IndicatorError, IndicatorOutput, IndicatorRequest, IndicatorSeries};
 
 pub use sma::sma;
