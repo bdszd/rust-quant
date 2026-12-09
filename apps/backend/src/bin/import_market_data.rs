@@ -142,15 +142,8 @@ async fn run() -> Result<(), Box<dyn Error>> {
         PrepareResult::Started => {}
     }
 
-    let import_result = stream_and_import(
-        &pool,
-        &root,
-        &helper,
-        &archive,
-        dataset_id,
-        &batch_key,
-    )
-    .await;
+    let import_result =
+        stream_and_import(&pool, &root, &helper, &archive, dataset_id, &batch_key).await;
 
     match import_result {
         Ok(stats) => {
