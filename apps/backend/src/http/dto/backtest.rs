@@ -52,9 +52,7 @@ impl BacktestTaskResponse {
             status: view.status,
             result: view.result,
             // Worker 错误可能包含数据库或内部实现细节，对外只返回通用信息。
-            error: view
-                .error
-                .map(|_| "回测执行失败，请稍后重试".to_string()),
+            error: view.error.map(|_| "回测执行失败，请稍后重试".to_string()),
             execution_duration_ms: view.execution_duration_ms,
         }
     }
