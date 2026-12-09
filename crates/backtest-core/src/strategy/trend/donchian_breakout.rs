@@ -44,8 +44,16 @@ impl DonchianBreakoutStrategy {
         let signal = if self.ranges.len() < self.window {
             Signal::Hold
         } else {
-            let upper = self.ranges.iter().map(|(high, _)| *high).fold(f64::NEG_INFINITY, f64::max);
-            let lower = self.ranges.iter().map(|(_, low)| *low).fold(f64::INFINITY, f64::min);
+            let upper = self
+                .ranges
+                .iter()
+                .map(|(high, _)| *high)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let lower = self
+                .ranges
+                .iter()
+                .map(|(_, low)| *low)
+                .fold(f64::INFINITY, f64::min);
 
             if bar.close > upper {
                 Signal::Buy
