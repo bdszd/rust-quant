@@ -15,7 +15,7 @@ async fn create_running_attempt(pool: &PgPool, expired: bool) -> (Uuid, Uuid, Uu
         .await
         .unwrap();
 
-        let config = json!({
+    let config = json!({
         "dataset": "00000000-0000-0000-0000-000000000002",
         "symbols": ["000001.SZ"],
         "start_date": "2024-01-01",
