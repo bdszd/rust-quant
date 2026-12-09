@@ -49,12 +49,31 @@ fn to_engine_bars(rows: Vec<market_data::DailyBar>) -> Result<Vec<Bar>, String> 
             Ok(Bar {
                 symbol: row.symbol.to_string(),
                 date: row.trade_date,
-                open: row.open.to_f64().ok_or_else(|| "开盘价无法转换为 f64".to_string())?,
-                high: row.high.to_f64().ok_or_else(|| "最高价无法转换为 f64".to_string())?,
-                low: row.low.to_f64().ok_or_else(|| "最低价无法转换为 f64".to_string())?,
-                close: row.close.to_f64().ok_or_else(|| "收盘价无法转换为 f64".to_string())?,
+                open: row
+                    .open
+                    .to_f64()
+                    .ok_or_else(|| "开盘价无法转换为 f64".to_string())?,
+                high: row
+                    .high
+                    .to_f64()
+                    .ok_or_else(|| "最高价无法转换为 f64".to_string())?,
+                low: row
+                    .low
+                    .to_f64()
+                    .ok_or_else(|| "最低价无法转换为 f64".to_string())?,
+                close: row
+                    .close
+                    .to_f64()
+                    .ok_or_else(|| "收盘价无法转换为 f64".to_string())?,
                 volume: row.volume as f64,
-                amount: row.amount.map(|value| value.to_f64().ok_or_else(|| "成交额无法转换为 f64".to_string())).transpose()?,
+                amount: row
+                    .amount
+                    .map(|value| {
+                        value
+                            .to_f64()
+                            .ok_or_else(|| "成交额无法转换为 f64".to_string())
+                    })
+                    .transpose()?,
             })
         })
         .collect()
