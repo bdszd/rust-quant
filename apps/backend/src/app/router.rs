@@ -1,8 +1,7 @@
 use std::{env, time::Duration};
 
 use axum::{
-    Extension, Json,
-    Router,
+    Extension, Json, Router,
     extract::{Request, State},
     http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
