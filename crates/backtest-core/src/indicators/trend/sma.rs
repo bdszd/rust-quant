@@ -1,4 +1,3 @@
-
 use crate::data::Bar;
 use crate::indicators::core::{Indicator, IndicatorError, IndicatorSeries};
 
