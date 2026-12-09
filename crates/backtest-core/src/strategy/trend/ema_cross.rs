@@ -62,12 +62,7 @@ impl IndicatorStrategy for EmaCrossStrategy {
             window: self.slow_window,
         };
 
-        let (
-            Some(fast_now),
-            Some(slow_now),
-            Some(fast_previous),
-            Some(slow_previous),
-        ) = (
+        let (Some(fast_now), Some(slow_now), Some(fast_previous), Some(slow_previous)) = (
             indicators.series_value(&fast_request, 0),
             indicators.series_value(&slow_request, 0),
             indicators.series_value(&fast_request, 1),
