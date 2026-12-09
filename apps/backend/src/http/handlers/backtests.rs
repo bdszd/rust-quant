@@ -22,14 +22,30 @@ fn default_strategy() -> String {
     "sma_cross".to_string()
 }
 
-fn default_lot_size() -> u64 { 100 }
-fn default_stamp_duty_rate() -> f64 { 0.0005 }
-fn default_min_commission() -> f64 { 5.0 }
-fn default_period() -> usize { 14 }
-fn default_window() -> usize { 20 }
-fn default_oversold() -> f64 { 30.0 }
-fn default_overbought() -> f64 { 70.0 }
-fn default_multiplier() -> f64 { 2.0 }
+fn default_lot_size() -> u64 {
+    100
+}
+fn default_stamp_duty_rate() -> f64 {
+    0.0005
+}
+fn default_min_commission() -> f64 {
+    5.0
+}
+fn default_period() -> usize {
+    14
+}
+fn default_window() -> usize {
+    20
+}
+fn default_oversold() -> f64 {
+    30.0
+}
+fn default_overbought() -> f64 {
+    70.0
+}
+fn default_multiplier() -> f64 {
+    2.0
+}
 
 #[derive(Debug, Deserialize)]
 pub struct RunBacktestRequest {
