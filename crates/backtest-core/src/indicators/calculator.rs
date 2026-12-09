@@ -27,10 +27,7 @@ pub struct IndicatorView<'view, 'bars> {
 }
 
 impl<'view, 'bars> IndicatorView<'view, 'bars> {
-    pub(crate) fn new(
-        calculator: &'view IndicatorCalculator<'bars>,
-        current_index: usize,
-    ) -> Self {
+    pub(crate) fn new(calculator: &'view IndicatorCalculator<'bars>, current_index: usize) -> Self {
         Self {
             calculator,
             current_index,
