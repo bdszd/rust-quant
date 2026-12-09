@@ -415,7 +415,6 @@ async fn cors_only_allows_configured_origins(pool: PgPool) {
     );
 }
 
-
 #[sqlx::test(migrations = "./migrations")]
 async fn dataset_list_is_authenticated_and_scoped_to_owner(pool: PgPool) {
     let app = test_app(pool.clone());
