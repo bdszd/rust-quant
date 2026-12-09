@@ -141,8 +141,16 @@ fn validate_config(config: &BacktestJobConfig) -> Result<(), String> {
             }
         }
         StrategyConfig::BuyAndHold => {}
-        StrategyConfig::RsiReversal { period, oversold, overbought }
-        | StrategyConfig::KdjCross { period, oversold, overbought } => {
+        StrategyConfig::RsiReversal {
+            period,
+            oversold,
+            overbought,
+        }
+        | StrategyConfig::KdjCross {
+            period,
+            oversold,
+            overbought,
+        } => {
             if *period == 0 {
                 return Err("指标周期必须大于 0".to_string());
             }
