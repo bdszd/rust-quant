@@ -96,7 +96,12 @@ pub async fn create_backtest(
     let execution_mode = match request.execution_mode.as_str() {
         "next_open" => ExecutionMode::NextOpen,
         "next_close" => ExecutionMode::NextClose,
-        _ => return Err(api_error(StatusCode::BAD_REQUEST, "execution_mode 只能是 next_open 或 next_close")),
+        _ => {
+            return Err(api_error(
+                StatusCode::BAD_REQUEST,
+                "execution_mode 只能是 next_open 或 next_close",
+            ));
+        }
     };
 
     let (strategy, short_window, long_window, strategy_name) = match request.strategy.as_str() {
