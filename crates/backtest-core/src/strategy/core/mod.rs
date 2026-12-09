@@ -1,7 +1,7 @@
-mod signal;
-mod strategy;
 mod indicator_strategy;
 mod portfolio_strategy;
+mod signal;
+mod strategy;
 mod target_weight;
 
 pub use indicator_strategy::IndicatorStrategy;
