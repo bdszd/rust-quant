@@ -450,10 +450,9 @@ async fn dataset_list_is_authenticated_and_scoped_to_owner(pool: PgPool) {
         .await;
         assert_eq!(response.status(), StatusCode::CREATED);
 
-        let registered: serde_json::Value = serde_json::from_slice(
-            &to_bytes(response.into_body(), usize::MAX).await.unwrap(),
-        )
-        .unwrap();
+        let registered: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
         let user_id = registered["id"].as_str().unwrap().to_owned();
 
         let response = send(
