@@ -126,8 +126,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     println!("导入批次：{batch_key}");
     println!("每批最多处理 {BATCH_SIZE} 条 Raw 记录。");
 
-    let database_url =
-        env::var("DATABASE_URL").map_err(|_| "导入前必须设置 DATABASE_URL")?;
+    let database_url = env::var("DATABASE_URL").map_err(|_| "导入前必须设置 DATABASE_URL")?;
     let pool = PgPoolOptions::new()
         .max_connections(2)
         .connect(&database_url)
