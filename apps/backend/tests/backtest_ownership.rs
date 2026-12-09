@@ -78,7 +78,6 @@ async fn users_can_only_list_and_read_their_own_backtests(pool: PgPool) {
     assert_eq!(tasks_b[0].id, task_b);
 }
 
-
 #[sqlx::test(migrations = "./migrations")]
 async fn dataset_access_is_limited_to_platform_or_owner(pool: PgPool) {
     use market_data::{MarketDataRepository, PostgresRepository};
