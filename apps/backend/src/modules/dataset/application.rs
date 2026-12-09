@@ -48,10 +48,6 @@ impl DatasetApplicationService {
 
         self.catalog.create(&request).await?;
 
-        Ok(query::DatasetSummary {
-            id,
-            name,
-            rows: 0,
-        })
+        Ok(query::DatasetSummary { id, name, rows: 0 })
     }
 }
