@@ -5,8 +5,12 @@ use std::hash::{Hash, Hasher};
 /// 请求参数参与相等性和哈希计算，因此不同参数不会共用缓存。
 #[derive(Debug, Clone, Copy)]
 pub enum IndicatorRequest {
-    Sma { window: usize },
-    Ema { window: usize },
+    Sma {
+        window: usize,
+    },
+    Ema {
+        window: usize,
+    },
     Macd {
         fast_period: usize,
         slow_period: usize,
