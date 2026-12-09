@@ -30,10 +30,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/metrics", get(handlers::metrics::get_metrics))
         .route("/metrics", get(handlers::metrics::prometheus_metrics))
         .route_layer(middleware::from_fn(require_admin_role))
-        .route_layer(middleware::from_fn_with_state(
-            state.clone(),
-            require_auth,
-        ));
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
     // 需要登录才能访问的普通用户接口。
     let protected_routes = Router::new()
