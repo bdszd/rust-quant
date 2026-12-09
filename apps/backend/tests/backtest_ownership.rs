@@ -28,7 +28,7 @@ async fn create_task(pool: &PgPool, user_id: Uuid) -> Uuid {
         .await
         .unwrap();
 
-        let config = serde_json::json!({
+    let config = serde_json::json!({
         "dataset": "00000000-0000-0000-0000-000000000002",
         "symbols": ["000001.SZ"],
         "start_date": "2024-01-01",
