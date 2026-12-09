@@ -225,12 +225,8 @@ impl LoginRateLimiter {
         &self,
         user_id: uuid::Uuid,
     ) -> Result<Option<u64>, sqlx::Error> {
-        self.check_user_action(
-            user_id,
-            "dataset-create",
-            MAX_DATASET_CREATES_PER_WINDOW,
-        )
-        .await
+        self.check_user_action(user_id, "dataset-create", MAX_DATASET_CREATES_PER_WINDOW)
+            .await
     }
 
     async fn check_user_action(
