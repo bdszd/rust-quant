@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::{
-    data::Bar,
-    portfolio::MultiAssetSnapshot,
-};
+use crate::{data::Bar, portfolio::MultiAssetSnapshot};
 
 use super::TargetWeight;
 
