@@ -41,7 +41,9 @@ impl AtrBreakoutStrategy {
 
 impl IndicatorStrategy for AtrBreakoutStrategy {
     fn indicator_requests(&self) -> Vec<IndicatorRequest> {
-        vec![IndicatorRequest::Atr { period: self.period }]
+        vec![IndicatorRequest::Atr {
+            period: self.period,
+        }]
     }
 
     fn on_bar_with_indicators(
