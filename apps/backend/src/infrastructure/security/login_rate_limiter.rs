@@ -216,12 +216,8 @@ impl LoginRateLimiter {
         &self,
         user_id: uuid::Uuid,
     ) -> Result<Option<u64>, sqlx::Error> {
-        self.check_user_action(
-            user_id,
-            "backtest-create",
-            MAX_BACKTEST_CREATES_PER_WINDOW,
-        )
-        .await
+        self.check_user_action(user_id, "backtest-create", MAX_BACKTEST_CREATES_PER_WINDOW)
+            .await
     }
 
     /// 每个用户每 60 秒最多创建 5 个数据集记录。
