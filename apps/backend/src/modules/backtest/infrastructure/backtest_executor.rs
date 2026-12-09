@@ -97,8 +97,12 @@ fn execute_loaded_bars(
         stamp_duty_rate: config.stamp_duty_rate,
         min_commission: config.min_commission,
         execution_mode: match config.execution_mode {
-            crate::modules::backtest::domain::ExecutionMode::NextOpen => CoreExecutionMode::NextOpen,
-            crate::modules::backtest::domain::ExecutionMode::NextClose => CoreExecutionMode::NextClose,
+            crate::modules::backtest::domain::ExecutionMode::NextOpen => {
+                CoreExecutionMode::NextOpen
+            }
+            crate::modules::backtest::domain::ExecutionMode::NextClose => {
+                CoreExecutionMode::NextClose
+            }
         },
     };
 
