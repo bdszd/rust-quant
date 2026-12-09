@@ -1,8 +1,4 @@
-use axum::{
-    Extension, Json,
-    extract::State,
-    http::StatusCode,
-};
+use axum::{Extension, Json, extract::State, http::StatusCode};
 use market_data::DatasetSource;
 use serde::{Deserialize, Serialize};
 
